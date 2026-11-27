@@ -511,7 +511,7 @@ class AeroMAPSProcess:
         if config.models.climate:
             self._initialize_climate_model()
         self._initialize_lca_model()
-        if self._check_if_field_was_set("energy", config.models):
+        if config.models.energy:
             self._initialize_generic_energy()
         operations_config_was_set = self._check_if_field_was_set("operations", config.models)
         if operations_config_was_set:
