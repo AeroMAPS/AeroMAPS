@@ -508,8 +508,7 @@ class AeroMAPSProcess:
         # Initialize markets registry (must precede disciplines that consume it)
         config = self.config
         self._initialize_markets()
-        climate_config_was_set = self._check_if_field_was_set("climate", config.models)
-        if climate_config_was_set:
+        if config.models.climate:
             self._initialize_climate_model()
         self._initialize_lca_model()
         if self._check_if_field_was_set("energy", config.models):
