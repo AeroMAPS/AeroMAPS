@@ -513,8 +513,7 @@ class AeroMAPSProcess:
         self._initialize_lca_model()
         if config.models.energy:
             self._initialize_generic_energy()
-        operations_config_was_set = self._check_if_field_was_set("operations", config.models)
-        if operations_config_was_set:
+        if config.models.operations:
             self._initialize_operations()
         if config.models.offsets:
             self._initialize_offsets()

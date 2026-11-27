@@ -4,6 +4,7 @@ data:
 
 models:
   offsets: null
+  operations: null
   markets:
     markets_data_file: default
     
