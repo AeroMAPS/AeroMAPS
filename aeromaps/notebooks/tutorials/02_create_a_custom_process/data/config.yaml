@@ -5,6 +5,7 @@ data:
     json_outputs_file: "./outputs.json"
 
 models:
+  offsets: null
   markets:
     markets_data_file: default
     

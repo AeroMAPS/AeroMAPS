@@ -516,8 +516,7 @@ class AeroMAPSProcess:
         operations_config_was_set = self._check_if_field_was_set("operations", config.models)
         if operations_config_was_set:
             self._initialize_operations()
-        offsets_config_was_set = self._check_if_field_was_set("offsets", config.models)
-        if offsets_config_was_set:
+        if config.models.offsets:
             self._initialize_offsets()
         self._initialize_vector_inputs()
 
