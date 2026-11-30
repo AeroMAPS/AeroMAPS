@@ -4,7 +4,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, ClassVar
 
-from aeromaps.models.impacts.climate.model_configuration.species_settings import SpeciesSettings
+from pydantic import SerializeAsAny, field_validator
+
+from aeromaps.models.impacts.climate.model_configuration.species_settings import (
+    SPECIES_SETTINGS_MODELS,
+    BaseSpeciesSettings,
+)
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 
 
@@ -26,7 +31,7 @@ class ClimateModelConfiguration(BaseProcessConfiguration):
     FaIR (default), available models: FaIR, GWP*, IPCC, LWE.
     """
 
-    species_settings: SpeciesSettings = None
+    species_settings: dict[str, SerializeAsAny[BaseSpeciesSettings]] | None = None
     """The settings for the different atmospheric species."""
 
     model_settings: dict[str, Any] | None = None
@@ -44,6 +49,22 @@ class ClimateModelConfiguration(BaseProcessConfiguration):
         if user_data:
             data.update(user_data)
         super().__init__(**data)
+
+    # TODO: clean up
+    @field_validator("species_settings", mode="before")
+    @classmethod
+    def validate_species_settings(cls, value):
+        validated = {}
+
+        for species_name, settings in value.items():
+            settings_model = SPECIES_SETTINGS_MODELS.get(
+                species_name,
+                BaseSpeciesSettings,
+            )
+
+            validated[species_name] = settings_model.model_validate(settings)
+
+        return validated
 
     def register_instance(self):
         """Register a model settings instance."""
