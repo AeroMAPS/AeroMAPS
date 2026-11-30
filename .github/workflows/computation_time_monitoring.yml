@@ -53,7 +53,6 @@ jobs:
           echo "aeromaps/notebooks/tutorials/05_use_fleet_models/examples_fleet.ipynb" >> $GITHUB_ENV
           echo "aeromaps/notebooks/tutorials/06_use_climate_models/examples_climate.ipynb" >> $GITHUB_ENV
           echo "aeromaps/notebooks/tutorials/08_use_variable_demand/examples_elasticity.ipynb" >> $GITHUB_ENV
-          echo "aeromaps/notebooks/publications/joas_2023/examples_joas_application.ipynb" >> $GITHUB_ENV
           echo "EOF" >> $GITHUB_ENV
 
       - name: Save current branch name
