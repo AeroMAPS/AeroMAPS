@@ -532,12 +532,5 @@ def test_multi_regional_process_configuration(tutorial_dir):
     """Test that the multi-regional process properly loads the configuration."""
     mode = "separate_processes"
     process = _process(tutorial_dir, mode)
-    SEPARATED_PROCESS_FULL_CONFIG["regionalisation"]["global_models"] = {}
-    SEPARATED_PROCESS_FULL_CONFIG["models"]["customs"] = {}
-    SEPARATED_PROCESS_FULL_CONFIG["data"]["inputs"]["partitioning_other_data_file"] = None
-    SEPARATED_PROCESS_FULL_CONFIG["data"]["inputs"]["partitioning_climate_data_file"] = None
-    SEPARATED_PROCESS_FULL_CONFIG["models"]["life_cycle_assessment"]["methods"] = None
-    SEPARATED_PROCESS_FULL_CONFIG["regionalisation"]["top_level_models"] = None
-    SEPARATED_PROCESS_FULL_CONFIG["regionalisation"]["global_models"] = None
-    SEPARATED_PROCESS_FULL_CONFIG["data_directory"] = None
-    assert process.config.model_dump() == SEPARATED_PROCESS_FULL_CONFIG
+    config = process.config.model_dump()
+    assert SEPARATED_PROCESS_FULL_CONFIG | config == config

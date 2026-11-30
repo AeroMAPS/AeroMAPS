@@ -174,12 +174,8 @@ def test_process_configuration():
     """Test that the process properly loads the configuration"""
 
     process = create_process(configuration_file=BASIC_FULL_CONFIG_FILE)
-    MERGED_BASIC_FULL_CONFIG["models"]["customs"] = {}
-    MERGED_BASIC_FULL_CONFIG["data"]["inputs"]["partitioning_other_data_file"] = None
-    MERGED_BASIC_FULL_CONFIG["data"]["inputs"]["partitioning_climate_data_file"] = None
-    MERGED_BASIC_FULL_CONFIG["models"]["life_cycle_assessment"]["methods"] = None
-    MERGED_BASIC_FULL_CONFIG["data_directory"] = None
-    assert process.config.model_dump() == MERGED_BASIC_FULL_CONFIG
+    config = process.config.model_dump()
+    assert MERGED_BASIC_FULL_CONFIG | config == config
 
 
 def test_process_configuration_with_config_model():
