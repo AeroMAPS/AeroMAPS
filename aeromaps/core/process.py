@@ -2106,17 +2106,17 @@ class AeroMAPSProcess:
             applying configuration-specific overrides.
         """
         self.parameters = Parameters()
-
+        # TODO: Clean up the way default parameters are taken into account from the
+        # configuration. Either state them in the default config, and recover them from
+        # there or find another way.
         # First use main parameters.json as default values (always from resources/data)
         default_params_path = DEFAULT_RESOURCES_DATA_DIR / "parameters.json"
         if use_defaults:
             self.parameters.read_json(file_name=str(default_params_path))
 
         # Load additional parameters from user configuration if provided
-        json_inputs_file_was_set = self._check_if_field_was_set(
-            "json_inputs_file", self.config.data.inputs
-        )
-        if json_inputs_file_was_set:
+
+        if self.config.data.inputs.json_inputs_file:
             json_inputs_file = self.config.data.inputs.json_inputs_file
             # If the alternative file is a list of json files
             if isinstance(json_inputs_file, list):
@@ -2669,21 +2669,6 @@ class AeroMAPSProcess:
             return path
         else:
             return Path(base) / path
-
-    def _check_if_field_was_set(
-        self, field_name: str, configuration_model: BaseProcessConfiguration
-    ) -> bool:
-        """Check if the given configuration field was set by the user or not
-
-        Args:
-            field_name: The field name to check.
-            configuration_model: The configuration data model to be checked.
-
-        Returns:
-            Wether the field was set on the model or not.
-        """
-
-        return field_name in configuration_model.model_fields_set
 
     def _resolve_path_field(self, model: BaseProcessConfiguration, field: str) -> Path:
         """Resolve a path-valued config field, falling back to the packaged default.
