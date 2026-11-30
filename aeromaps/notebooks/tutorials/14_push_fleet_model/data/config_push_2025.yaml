@@ -6,6 +6,7 @@ data:
   inputs:
     json_inputs_file: "./inputs_2025.json"          # relative to this config's dir
 models:
+  fleet: null
   markets:
     # Paco's TP/RJ/NB/WB segments as passenger markets — this scenario's markets file
     # lives next to the notebook (like tutorials/05's fleet.yaml), resolved relative

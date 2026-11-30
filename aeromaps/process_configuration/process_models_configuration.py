@@ -196,6 +196,10 @@ class ProcessModelsConfiguration(BaseModelConfiguration):
     """
 
     life_cycle_assessment: LifeCycleAssessmentModelConfiguration | None = None
-    """The optional life cycle assessment model configuration of the process."""
+    """The optional life cycle assessment model configuration of the process.
+    
+    This model is not active by default, to activate the field most be set containing
+    the corresponding life cycle assessment configuration.
+    """
 
     standards: list[str] = [model.value for model in StandardModels]

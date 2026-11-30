@@ -506,17 +506,17 @@ class AeroMAPSProcess:
         #    Currently it is driven by what should be available for models and what writes paramaters last (e.g. partitionning after custom setups)
 
         # Initialize markets registry (must precede disciplines that consume it)
-        config = self.config
+        models = self.config.models
         self._initialize_markets()
-        if config.models.climate:
+        if models.climate:
             self._initialize_climate_model()
-        if config.models.life_cycle_assessment:
+        if models.life_cycle_assessment:
             self._initialize_lca_model()
-        if config.models.energy:
+        if models.energy:
             self._initialize_generic_energy()
-        if config.models.operations:
+        if models.operations:
             self._initialize_operations()
-        if config.models.offsets:
+        if models.offsets:
             self._initialize_offsets()
         self._initialize_vector_inputs()
 
@@ -1949,9 +1949,8 @@ class AeroMAPSProcess:
         list.
 
         """
-        use_fleet_model = self._check_if_field_was_set("fleet", self.config.models)
 
-        if use_fleet_model:
+        if self.config.models.fleet:
             aircraft_inventory_path = self._resolve_path_field(
                 self.config.models.fleet, "aircraft_inventory_model_data_file"
             )
