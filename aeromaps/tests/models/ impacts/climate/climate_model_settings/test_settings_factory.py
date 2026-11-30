@@ -20,8 +20,8 @@ def test_get_available_model_settings():
 
 def test_factory_discover_instances():
     """Test that the factory properly discover class instances."""
-    FaIRModelSettings(climate_model="fair2").register_instance()
-    assert "fair2" in ModelSettingsFactory.get_available_model_settings_instances()
+    FaIRModelSettings(climate_model="fair1").register_instance()
+    assert "fair1" in ModelSettingsFactory.get_available_model_settings_instances()
 
 
 def test_factory_create():
