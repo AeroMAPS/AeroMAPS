@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
-from aeromaps.models.impacts.climate.climate_models_settings.settings import ClimateModelSettings
+from aeromaps.models.impacts.climate.model_configuration.model_configuration import (
+    ClimateModelConfiguration,
+)
 from aeromaps.utils.yaml import read_yaml_file
 
 
@@ -16,7 +18,7 @@ DEFAULT_CLIMATE_MODELS = {
 }
 
 
-def load_default_climate_model_settings(model_name: str) -> ClimateModelSettings:
+def load_default_climate_model_settings(model_name: str) -> ClimateModelConfiguration:
     """Load the settings for a given default climate model.
     Args:
         model_name: The name of the default climate model.
@@ -32,4 +34,4 @@ def load_default_climate_model_settings(model_name: str) -> ClimateModelSettings
         )
     data = read_yaml_file(str(DEFAULT_CLIMATE_MODELS[model_name]))
 
-    return ClimateModelSettings(**data)
+    return ClimateModelConfiguration(**data)

@@ -3,7 +3,10 @@
 from pathlib import Path
 from typing import ClassVar
 
-from aeromaps.models.impacts.climate.climate_models_settings.settings import ClimateModelSettings
+from aeromaps.models.impacts.climate.model_configuration.model_configuration import (
+    ClimateModelConfiguration,
+)
+
 from aeromaps.utils.yaml import read_yaml_file
 
 
@@ -18,7 +21,7 @@ DATA_DIR = (
 data = read_yaml_file(str(DATA_DIR))
 
 
-class LWEModelSettings(ClimateModelSettings):
+class LWEModelSettings(ClimateModelConfiguration):
     """LWE climate model settings."""
 
     climate_model: str = "LWE"

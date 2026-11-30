@@ -2,10 +2,12 @@
 
 import pytest
 
-from aeromaps.models.impacts.climate.climate_models_settings.default_model_loader import (
+from aeromaps.models.impacts.climate.model_configuration.default_model_loader import (
     load_default_climate_model_settings,
 )
-from aeromaps.models.impacts.climate.climate_models_settings.settings import ClimateModelSettings
+from aeromaps.models.impacts.climate.model_configuration.model_configuration import (
+    ClimateModelConfiguration,
+)
 from aeromaps.models.impacts.climate.default_models.fair import FaIRModelSettings
 
 
@@ -15,7 +17,7 @@ def test_default_models_loader(model_name):
 
     settings = load_default_climate_model_settings(model_name)
 
-    assert isinstance(settings, ClimateModelSettings)
+    assert isinstance(settings, ClimateModelConfiguration)
 
 
 def test_error_for_wrong_default_model_name():
@@ -30,4 +32,4 @@ def test_model_settings_instance_is_register():
 
     FaIRModelSettings(climate_model="fair2").register_instance()
 
-    assert "fair2" in ClimateModelSettings._instances.keys()
+    assert "fair2" in ClimateModelConfiguration._instances.keys()

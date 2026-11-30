@@ -7,6 +7,13 @@ from aeromaps.process_configuration.base_process_configuration import BaseProces
 _SPECIES_NAME_MAPPING = {
     "NOx - ST O3 increase": "NOx_ST_O3_increase",
     "NOx - CH4 decrease and induced": "NOx_CH4_decrease_induced",
+    "Soot - ARI": "Soot_ARI",
+    "Soot - ACI": "Soot_ACI",
+    "Sulfur - ARI": "Sulfur_ARI",
+    "Sulfur - ACI": "Sulfur_ACI",
+    "H2 leakage - ST O3": "H2_leakage_ST_O3",
+    "H2 leakage - CH4 and induced": "H2_leakage_CH4_induced",
+    "H2 leakage - SWV": "H2_leakage_SWV",
 }
 
 
@@ -50,6 +57,20 @@ class SpeciesSettings(BaseProcessConfiguration):
 
     NOx_CH4_decrease_induced: NoxCH4DecreaseInducedSettings
     """The settings for the NOx - CH4 decrease and induced."""
+
+    Soot_ARI: BaseSpeciesSettings | None = None
+
+    Soot_ACI: BaseSpeciesSettings | None = None
+
+    Sulfur_ARI: BaseSpeciesSettings | None = None
+
+    Sulfur_ACI: BaseSpeciesSettings | None = None
+
+    H2_leakage_ST_O3: BaseSpeciesSettings | None = None
+
+    H2_leakage_CH4_induced: BaseSpeciesSettings | None = None
+
+    H2_leakage_SWV: BaseSpeciesSettings | None = None
 
     @model_validator(mode="before")
     @classmethod

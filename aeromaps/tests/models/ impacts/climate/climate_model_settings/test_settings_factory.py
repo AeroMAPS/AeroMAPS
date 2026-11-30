@@ -1,11 +1,13 @@
 """Test the climate model settings factory."""
 
-from aeromaps.models.impacts.climate.climate_models_settings.settings import ClimateModelSettings
+from aeromaps.models.impacts.climate.model_configuration.model_configuration import (
+    ClimateModelConfiguration,
+)
 from aeromaps.models.impacts.climate.default_models.fair import FaIRModelSettings
 from aeromaps.models.impacts.climate.model_settings_factory import ModelSettingsFactory
 
 
-class CustomSettings(ClimateModelSettings):
+class CustomSettings(ClimateModelConfiguration):
     climate_model: str = "custom"
 
 

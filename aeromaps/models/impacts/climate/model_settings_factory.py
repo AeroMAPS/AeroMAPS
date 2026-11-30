@@ -5,19 +5,21 @@ import pkgutil
 from typing import Any, ClassVar, Iterator
 from importlib import import_module
 
-from aeromaps.models.impacts.climate.climate_models_settings.settings import ClimateModelSettings
+from aeromaps.models.impacts.climate.model_configuration.model_configuration import (
+    ClimateModelConfiguration,
+)
 
 
 class ModelSettingsFactory:
     """A factory to register and create Climate model settings."""
 
-    _base_class: ClassVar[type[ClimateModelSettings]] = ClimateModelSettings
+    _base_class: ClassVar[type[ClimateModelConfiguration]] = ClimateModelConfiguration
     """The base class the factory can build."""
     _package_names: ClassVar[list[str]] = ["aeromaps.models.impacts.climate.default_models"]
     """The name of the package from which the models are discovered."""
 
     @classmethod
-    def _discover(cls) -> dict[str, type[ClimateModelSettings]]:
+    def _discover(cls) -> dict[str, type[ClimateModelConfiguration]]:
         """Import the settings packages and map each model settings to their name.
 
         Returns:
@@ -36,7 +38,7 @@ class ModelSettingsFactory:
             registry[name] = model_cls
         return registry
 
-    def create(self, settings_model: str, *args, **kwargs: Any) -> ClimateModelSettings:
+    def create(self, settings_model: str, *args, **kwargs: Any) -> ClimateModelConfiguration:
         """Create an instance of an ClimateModelSettings subclass.
 
         Args:
@@ -52,7 +54,7 @@ class ModelSettingsFactory:
         """
         settings = self._discover()
         settings_cls = settings.get(settings_model)
-        setting_instance = ClimateModelSettings._instances.get(settings_model)
+        setting_instance = ClimateModelConfiguration._instances.get(settings_model)
         if settings_cls and not setting_instance:
             return settings_cls(*args, **kwargs)
         elif setting_instance:
@@ -61,7 +63,7 @@ class ModelSettingsFactory:
             raise KeyError(
                 f"Unknown model {settings_model}, available models are: "
                 f"{sorted(settings)}. Available instances are: "
-                f"{sorted(ClimateModelSettings._instances.keys())}"
+                f"{sorted(ClimateModelConfiguration._instances.keys())}"
             )
 
     @classmethod
@@ -92,7 +94,7 @@ class ModelSettingsFactory:
                 import_module(module_info.name)
 
     @classmethod
-    def _iter_subclasses(cls, parent: type) -> Iterator[type[ClimateModelSettings]]:
+    def _iter_subclasses(cls, parent: type) -> Iterator[type[ClimateModelConfiguration]]:
         """Retrieve the available ClimateModelSettings subclasses.
 
         Returns:
@@ -115,4 +117,4 @@ class ModelSettingsFactory:
     def get_available_model_settings_instances(cls) -> list[str]:
         """Get the available AeroMAPS climate model settings instances."""
 
-        return sorted(ClimateModelSettings._instances.keys())
+        return sorted(ClimateModelConfiguration._instances.keys())
