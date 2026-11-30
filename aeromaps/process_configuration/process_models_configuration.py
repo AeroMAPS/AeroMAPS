@@ -195,9 +195,7 @@ class ProcessModelsConfiguration(BaseModelConfiguration):
     price; replaces the simple offset models and the single offset price.
     """
 
-    life_cycle_assessment: LifeCycleAssessmentModelConfiguration | None = (
-        LifeCycleAssessmentModelConfiguration()
-    )
+    life_cycle_assessment: LifeCycleAssessmentModelConfiguration | None = None
     """The optional life cycle assessment model configuration of the process."""
 
     standards: list[str] = [model.value for model in StandardModels]

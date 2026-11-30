@@ -510,7 +510,8 @@ class AeroMAPSProcess:
         self._initialize_markets()
         if config.models.climate:
             self._initialize_climate_model()
-        self._initialize_lca_model()
+        if config.models.life_cycle_assessment:
+            self._initialize_lca_model()
         if config.models.energy:
             self._initialize_generic_energy()
         if config.models.operations:
@@ -1828,8 +1829,6 @@ class AeroMAPSProcess:
 
         Skipped if models.life_cycle_assessment key is not present in the user configuration.
         """
-        if not self._check_if_field_was_set("life_cycle_assessment", self.config.models):
-            return
         lca_config = self.config.models.life_cycle_assessment
 
         # Set up temporary file path for LCA model caching (for better performance within the same session)
