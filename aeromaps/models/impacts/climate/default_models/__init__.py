@@ -1,1 +1,0 @@
-"""Default climate model settings."""
