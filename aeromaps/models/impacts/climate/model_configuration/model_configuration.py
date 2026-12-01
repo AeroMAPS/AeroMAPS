@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
-from pydantic import SerializeAsAny, field_validator
+from pydantic import field_validator, model_validator
 
 from aeromaps.models.impacts.climate.model_configuration.species_settings import (
     SPECIES_SETTINGS_MODELS,
     BaseSpeciesSettings,
 )
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
+from aeromaps.utils.deep_merge import deep_merge
+from aeromaps.utils.yaml import read_yaml_file
+
+
+MODELS_DATA_DIR = Path(__file__).parents[4] / "resources" / "data" / "default_climate_models"
 
 
 class ClimateModelConfiguration(BaseProcessConfiguration):
@@ -25,30 +30,54 @@ class ClimateModelConfiguration(BaseProcessConfiguration):
     instead the configuration field of the model.
     """
 
-    climate_model: str | None = "FaIR"
+    climate_model: Literal["FaIR", "GWP*", "IPCC", "LWE"] = "FaIR"
     """The name of the climate model to be used by the process.
     
     FaIR (default), available models: FaIR, GWP*, IPCC, LWE.
     """
 
-    species_settings: dict[str, SerializeAsAny[BaseSpeciesSettings]] | None = None
+    species_settings: dict[str, BaseSpeciesSettings] | None = None
     """The settings for the different atmospheric species."""
 
     model_settings: dict[str, Any] | None = None
     """Optional extra settings for the model."""
 
-    _default_settings: ClassVar[dict | None] = None
+    _DEFAULT_CLIMATE_MODELS: ClassVar[dict[str, Path]] = {
+        "FaIR": MODELS_DATA_DIR / "climate_model_fair.yaml",
+        "GWP*": MODELS_DATA_DIR / "climate_model_gwpstar.yaml",
+        "IPCC": MODELS_DATA_DIR / "climate_model_ipcc.yaml",
+        "LWE": MODELS_DATA_DIR / "climate_model_lwe.yaml",
+    }
 
-    _instances: ClassVar[dict[str, ClimateModelConfiguration]] = {}
+    @model_validator(mode="before")
+    @classmethod
+    def load_default_configuration(cls, data: Any):
 
-    def __init__(self, /, **data: Any):
-        default_settings = self._default_settings
-        user_data = data
-        if default_settings:
-            data = default_settings
-        if user_data:
-            data.update(user_data)
-        super().__init__(**data)
+        if not isinstance(data, dict):
+            return data
+
+        data = data.copy()
+        climate_model = data.get("climate_model", "FaIR")
+        file_path = data.get("climate_model_data_file")
+
+        if file_path is None:
+            default_file = cls._DEFAULT_CLIMATE_MODELS[climate_model]
+            default_data = read_yaml_file(str(default_file))
+            data = deep_merge(default_data, data)
+        elif file_path.lower() == "default":
+            default_file = cls._DEFAULT_CLIMATE_MODELS[cls.model_fields["climate_model"].default]
+            default_data = read_yaml_file(str(default_file))
+            data = deep_merge(default_data, data)
+        else:
+            path = Path(file_path)
+            file = path.name
+            for _, default_file in cls._DEFAULT_CLIMATE_MODELS.items():
+                default_data = (
+                    read_yaml_file(str(default_file)) if file == default_file.name else {}
+                )
+                data = deep_merge(default_data, data)
+
+        return data
 
     # TODO: clean up
     @field_validator("species_settings", mode="before")
@@ -65,11 +94,3 @@ class ClimateModelConfiguration(BaseProcessConfiguration):
             validated[species_name] = settings_model.model_validate(settings)
 
         return validated
-
-    def register_instance(self):
-        """Register a model settings instance."""
-        if self.climate_model in ClimateModelConfiguration._instances:
-            raise ValueError(
-                f"Climate Model settings {self.climate_model} exists already in the registry."
-            )
-        ClimateModelConfiguration._instances.update({self.climate_model: self})
