@@ -34,6 +34,8 @@ class OperationalEfficiencyCost(AeroMAPSModel):
         """
         Execute the computation of operational efficiency costs.
 
+        A zero final gain means no measure is targeted, hence no cost, rather than 0/0.
+
         Parameters
         ----------
         operational_efficiency_cost_non_energy_per_ask_final_value
@@ -48,11 +50,14 @@ class OperationalEfficiencyCost(AeroMAPSModel):
         operational_efficiency_cost_non_energy_per_ask
             Operational efficiency cost non-energy per ASK [€/ASK].
         """
-        operational_efficiency_cost_non_energy_per_ask = (
-            operational_efficiency_cost_non_energy_per_ask_final_value
-            * operations_gain
-            / operations_final_gain
-        )
+        if operations_final_gain == 0:
+            operational_efficiency_cost_non_energy_per_ask = operations_gain * 0.0
+        else:
+            operational_efficiency_cost_non_energy_per_ask = (
+                operational_efficiency_cost_non_energy_per_ask_final_value
+                * operations_gain
+                / operations_final_gain
+            )
         self.df.loc[:, "operational_efficiency_cost_non_energy_per_ask"] = (
             operational_efficiency_cost_non_energy_per_ask
         )
@@ -76,7 +81,6 @@ class LoadFactorEfficiencyCost(AeroMAPSModel):
     def compute(
         self,
         load_factor_cost_non_energy_per_ask_final_value: float,
-        load_factor_end_year: float,
         load_factor: pd.Series,
     ) -> pd.Series:
         """
@@ -86,8 +90,6 @@ class LoadFactorEfficiencyCost(AeroMAPSModel):
         ----------
         load_factor_cost_non_energy_per_ask_final_value
             Extra cost related to implementation of load factor efficiency measures [€/ASK].
-        load_factor_end_year
-            Load factor at the end of the prospection period [%].
         load_factor
             Mean aircraft load factor [%].
 
@@ -97,10 +99,11 @@ class LoadFactorEfficiencyCost(AeroMAPSModel):
             Load factor efficiency cost non-energy per ASK [€/ASK].
         """
         load_factor_init = load_factor[self.prospection_start_year - 1]
+        load_factor_end_year_value = load_factor[self.end_year]
         load_factor_cost_non_energy_per_ask = (
             load_factor_cost_non_energy_per_ask_final_value
             * (load_factor - load_factor_init)
-            / (load_factor_end_year - load_factor_init)
+            / (load_factor_end_year_value - load_factor_init)
         )
         self.df.loc[:, "load_factor_cost_non_energy_per_ask"] = load_factor_cost_non_energy_per_ask
 

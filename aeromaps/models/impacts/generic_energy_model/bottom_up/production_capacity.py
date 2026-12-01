@@ -33,6 +33,31 @@ class BottomUpCapacity(AeroMAPSModel):
         Dictionary of output variable names populated at model initialisation before MDA chain creation.
     """
 
+    MODEL_APPROACH = "bottom_up"
+
+    #: Keys this model takes from each block of a pathway's ``inputs``. Collected by
+    #: ``common/yaml_schema.py`` to validate the energy YAML files; a key belongs to exactly
+    #: one block, and models declaring the same key must agree on it.
+    PATHWAY_INPUT_KEYS = {
+        "technical": (
+            "technology_introduction_year",
+            "technology_introduction_volume",
+            "eis_plant_lifespan",
+            "eis_plant_load_factor",
+            "resource_names",
+            "processes_names",
+            "eis_resource_specific_consumption",
+        ),
+    }
+
+    #: Same, for the processes a pathway declares.
+    PROCESS_INPUT_KEYS = {
+        "technical": ("resource_names", "eis_resource_specific_consumption", "load_factor"),
+    }
+
+    #: Keys of a resource's ``specifications`` this model reads.
+    RESOURCE_INPUT_KEYS = ("load_factor",)
+
     def __init__(self, name, configuration_data, processes_data, *args, **kwargs):
         super().__init__(
             name=name,
@@ -108,8 +133,14 @@ class BottomUpCapacity(AeroMAPSModel):
         """
         output_data = {}
 
-        # Get the energy consumption trajectory and capacity factor
+        # Get the energy consumption trajectory and capacity factor.
+        # Copied because the virtual-years block below extends and re-sorts this Series
+        # in place: input_data holds the very Series objects the MDA snapshotted as its
+        # previous iterate, and this one is a coupling variable, so mutating it would
+        # rewrite that snapshot -- here even changing its length.
         energy_required = input_data.get(f"{self.pathway_name}_energy_consumption")
+        if energy_required is not None:
+            energy_required = energy_required.copy()
 
         technology_introduction = input_data.get(
             f"{self.pathway_name}_technology_introduction_year"

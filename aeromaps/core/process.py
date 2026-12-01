@@ -6,6 +6,7 @@ AeroMAPS framework.
 """
 
 # Standard library imports
+import json
 import logging
 import os
 from json import load, dump
@@ -31,7 +32,13 @@ from gemseo import generate_n2_plot
 
 # Local application imports
 from aeromaps.models.base import AeroMAPSModel, AeroMapsCustomDataType
-from aeromaps.core.gemseo import AeroMAPSAutoModelWrapper, AeroMAPSCustomModelWrapper
+from aeromaps.core.gemseo import (
+    AeroMAPSAutoModelWrapper,
+    AeroMAPSCustomModelWrapper,
+    apply_coupling_bounds,
+    check_mda_convergence,
+    freeze_nan_masks_after_first_sweep,
+)
 from aeromaps.core import models as aeromaps_models
 
 from aeromaps.models.parameters import Parameters
@@ -39,23 +46,65 @@ from aeromaps.models.yaml_interpolator import YAMLInterpolator
 from aeromaps.utils.functions import (
     _dict_to_df,
     _flatten_dict,
+    custom_logger_config,
 )
 from aeromaps.utils.yaml import read_yaml_file
-from aeromaps.plots import available_plots, available_plots_fleet
+from aeromaps.plots.single_scenario import available_plots, available_plots_fleet
 
 # Fleet model imports
 from aeromaps.models.air_transport.aircraft_fleet_and_operations.fleet.fleet_model import (
     Fleet,
     FleetModel,
 )
+from aeromaps.models.air_transport.aircraft_fleet_and_operations.fleet_push.aircraft_efficiency_fleet_push import (
+    PassengerAircraftEfficiencyFleetPush,
+    PUSH_FLEET_INPUT_FILE_KEYS,
+)
 
 # Generic energy models imports
 from aeromaps.models.impacts.generic_energy_model.common.energy_carriers_manager import (
-    EnergyCarrierManager,
-    EnergyCarrierMetadata,
+    build_pathways_manager,
+)
+from aeromaps.models.impacts.generic_energy_model.common.yaml_schema import (
+    validate_energy_carriers_data,
+    validate_processes_data,
+    validate_resources_data,
 )
 from aeromaps.models.impacts.generic_energy_model.common.energy_carriers_factory import (
     AviationEnergyCarriersFactory,
+)
+
+# Generic operations models imports
+from aeromaps.models.impacts.generic_operations_model.common.operations_manager import (
+    OperationalConceptManager,
+    OperationalConceptMetadata,
+)
+from aeromaps.models.impacts.generic_operations_model.common.operations_factory import (
+    OperationsFactory,
+)
+
+# Generic offsets models imports
+from aeromaps.models.impacts.generic_offsets_model.common.offsets_manager import (
+    OffsetSchemeManager,
+    OffsetSchemeMetadata,
+)
+from aeromaps.models.impacts.generic_offsets_model.common.offsets_factory import (
+    OffsetsFactory,
+)
+
+# TODO: investigate if this should be handle in a model layer
+# Markets registry
+from aeromaps.models.air_transport.markets.market import Market
+from aeromaps.models.air_transport.markets.market_manager import MarketManager
+from aeromaps.models.air_transport.markets.markets_factory import (
+    create_market_ask_models,
+    create_market_load_factor_models,
+    create_market_rpk_aggregator,
+    create_market_rpk_demand_model,
+    create_market_rpk_elasticity,
+    create_market_rpk_models,
+    create_market_rtk_aggregator,
+    create_market_rtk_models,
 )
 
 # Climate model imports
@@ -64,11 +113,16 @@ from aeromaps.models.impacts.climate.climate import ClimateModel
 # LCA models imports
 # Check if LCA packages for custom model are installed
 try:
-    from aeromaps.models.impacts.life_cycle_assessment.life_cycle_assessment_custom import LifeCycleAssessmentCustom
+    from aeromaps.models.impacts.life_cycle_assessment.life_cycle_assessment_custom import (
+        LifeCycleAssessmentCustom,
+    )
+
     LCA_PACKAGES_INSTALLED = True
 except ImportError:
     LCA_PACKAGES_INSTALLED = False
-from aeromaps.models.impacts.life_cycle_assessment.life_cycle_assessment_default import LifeCycleAssessmentDefault
+from aeromaps.models.impacts.life_cycle_assessment.life_cycle_assessment_default import (
+    LifeCycleAssessmentDefault,
+)
 
 # Settings
 pd.options.display.max_rows = 150
@@ -85,6 +139,58 @@ DEFAULT_CONFIG_PATH = os.path.join(CURRENT_DIR, "..", "resources", "data", "conf
 # Base directory for resources/data (used to resolve relative paths in config.yaml)
 DEFAULT_RESOURCES_DATA_DIR = os.path.join(CURRENT_DIR, "..", "resources", "data")
 
+# The parameters every year index, output frame and coupling seed is sized on.
+YEAR_BOUND_NAMES = (
+    "climate_historic_start_year",
+    "historic_start_year",
+    "prospection_start_year",
+    "end_year",
+)
+
+# TODO(flex-start-year): delete this guard once downstream configs are migrated
+# and a release cycle has passed (target: remove after 2026-12, or once no
+# in-repo config and no known external scenario still carries a `_2019` key).
+# As of 2026-07 neither condition is met: four input files still use old keys
+# and must be migrated to `_last_historical_year` before removal:
+#   - notebooks/publications/ecats_2026/data/data_optim/markets_is2medium.yaml
+#   - notebooks/publications/tsas_2025/data/data_tsas_optim/markets_is2medium.yaml
+#   - notebooks/publications/optimisation/data/partitioned_inputs.json
+#   - notebooks/publications/optimisation/data/partitioned_inputs_merged.json
+# (Output/result files carrying `_2019` — outputs.json, slsqp_*.json,
+# *_outputs.json — are never loaded as inputs and do not block removal.)
+#
+# When prospection_start_year became flexible, parameters whose `_2019` suffix
+# encoded "last historical year" (or a fixed CORSIA / carbon-budget reference)
+# were renamed with NO backward-compat alias. The loader blindly setattrs any
+# key, so a stale `_2019` key would silently resolve to a default (share -> 0%,
+# NaN cascade) — wrong numbers, no crash. This guard turns that into a loud,
+# self-documenting error. It is NOT a general unknown-key validator: it matches
+# only the specific renamed patterns below, none of which any current internal
+# code emits, so scanning parameters.__dict__ cannot false-positive.
+RENAMED_INPUTS = {
+    "world_co2_emissions_2019": "world_co2_emissions_carbon_budget_reference_year",
+    "carbon_offset_baseline_level_vs_2019_reference_periods": "carbon_offset_baseline_level_vs_corsia_reference_year_reference_periods",
+    "carbon_offset_baseline_level_vs_2019_reference_periods_values": "carbon_offset_baseline_level_vs_corsia_reference_year_reference_periods_values",
+    "gdp_per_capita_2019": "gdp_per_capita_last_historical_year",
+}
+# Matched against the tail of any (possibly market-prefixed) flattened key. The
+# single `_share_2019` rule covers every share family: <mid>_rpk_share_2019,
+# <mid>_energy_share_2019, <mid>_rtk_share_2019, freight_energy_share_2019 and
+# the short_range_*_share_2019 interpolation anchors.
+RENAMED_INPUT_SUFFIXES = {
+    "_share_2019": "_share_last_historical_year",
+}
+
+
+def _renamed_input_replacement(key: str):
+    """Return the new name for a stale renamed input key, or None if not renamed."""
+    if key in RENAMED_INPUTS:
+        return RENAMED_INPUTS[key]
+    for old_suffix, new_suffix in RENAMED_INPUT_SUFFIXES.items():
+        if key.endswith(old_suffix):
+            return key[: -len(old_suffix)] + new_suffix
+    return None
+
 
 class AeroMAPSProcess(object):
     """High-level AeroMAPS process driver.
@@ -97,7 +203,7 @@ class AeroMAPSProcess(object):
     ----------
     configuration_file
         Path to a configuration JSON file overriding default settings.
-    models
+    custom_models
         Dictionary of model instances to be used in the process.
     optimisation
         Whether to configure GEMSEO for optimisation instead of a pure
@@ -154,6 +260,7 @@ class AeroMAPSProcess(object):
         configuration_file=None,
         custom_models=None,
         optimisation=False,
+        disable_execution_statistics=False,
     ):
         """Initialize an AeroMAPSProcess instance.
 
@@ -175,21 +282,56 @@ class AeroMAPSProcess(object):
         optimisation
             Whether to configure GEMSEO for optimization instead of a
             pure MDA chain.
+        disable_execution_statistics
+            Whether to disable GEMSEO's execution statistics shared memory.
+            If False, statistics are enabled. Set to True to disable
+            (useful when running many disciplines to avoid semaphore exhaustion).
         """
+        # Initialize pathways_manager to None - will be populated if energy models are used
+        self.pathways_manager = None
+
+        # Initialize operations_manager to None - will be populated if generic operations models are used
+        self.operations_manager = None
+
+        # Initialize offsets_manager to None - will be populated if generic offsets models are used
+        self.offsets_manager = None
+
+        # How a non-converged MDA is reported at the end of compute(): "raise"
+        # (default), "warn" or "ignore". An unconverged run is not a solution of the
+        # coupled system and is indistinguishable from a converged one in the output
+        # DataFrames, hence the default. Set to "warn" from a notebook to inspect a
+        # scenario that does not converge yet.
+        self.on_mda_failure = "raise"
+        self._mda_context = ""
+
+        custom_logger_config(logging.getLogger("gemseo.utils.source_parsing"))
+
         self.configuration_file = (
             os.path.abspath(os.fspath(configuration_file))
             if configuration_file is not None
             else None
         )
+
+        # Handle execution statistics
+        if disable_execution_statistics:
+            from aeromaps.core.gemseo import disable_gemseo_execution_statistics
+
+            disable_gemseo_execution_statistics()
+            logging.info("Disabled GEMSEO execution statistics")
+
         self._initialize_configuration()
 
+        # Store mode flags
+        self._optimisation = optimisation
+
+        # --- Standard initialization ---
         # Load standard models from config
         standard_models = self._load_models_from_config()
-        
+
         # Merge with user-provided models (user models override/extend standard models)
         if custom_models is not None:
             standard_models.update(custom_models)
-        
+
         models = standard_models
 
         # Recopy models to avoid shared state between instances.
@@ -199,14 +341,16 @@ class AeroMAPSProcess(object):
             k: deepcopy(v) if getattr(v, "deepcopy_at_init", True) else v for k, v in models.items()
         }
 
-        # Initialize inputs
         self._initialize_inputs()
 
+        # Common setup (disciplines list, data containers, etc.)
         self.common_setup()
-        if not optimisation:
-            self.setup_mda()
-        else:
+
+        # --- Mode-specific setup ---
+        if optimisation:
             self.setup_optimisation()
+        else:
+            self.setup_mda()
 
     def _load_models_from_config(self):
         """Load models from the configuration file's standards and customs lists.
@@ -227,28 +371,30 @@ class AeroMAPSProcess(object):
             If a model name from the config is not found in aeromaps.core.models.
         """
         standards = self._get_config_value("models", "standards", default=[])
-        
-        if not standards:
-            # Fallback to default_models_top_down if no standards specified
-            return aeromaps_models.default_models_top_down
-        
+
+        # Bypassing standards loading if the user explicitly set an empty list (to avoid loading default models)
+        # if not standards:
+        #    # Fallback to default_models_top_down if no standards specified
+        #    return aeromaps_models.default_models_top_down
+
         models = {}
-        for model_name in standards:
-            if hasattr(aeromaps_models, model_name):
-                model_dict = getattr(aeromaps_models, model_name)
-                models[model_name] = model_dict
-            else:
-                raise ValueError(
-                    f"Model '{model_name}' specified in config.yaml is not found in "
-                    f"aeromaps.core.models. Available models: {[name for name in dir(aeromaps_models) if name.startswith('models_')]}"
-                )
-        
+        if standards:
+            for model_name in standards:
+                if hasattr(aeromaps_models, model_name):
+                    model_dict = getattr(aeromaps_models, model_name)
+                    models[model_name] = model_dict
+                else:
+                    raise ValueError(
+                        f"Model '{model_name}' specified in config.yaml is not found in "
+                        f"aeromaps.core.models. Available models: {[name for name in dir(aeromaps_models) if name.startswith('models_')]}"
+                    )
+
         # Load custom models from config if specified
         customs = self._get_user_config_value("models", "customs", default=None)
         if customs is not None:
             custom_models = self._load_custom_models_from_config(customs)
             models.update(custom_models)
-        
+
         return models
 
     def _load_custom_models_from_config(self, customs: dict) -> dict:
@@ -277,9 +423,9 @@ class AeroMAPSProcess(object):
             If the module cannot be imported.
         """
         import importlib.util
-        
+
         custom_models = {}
-        
+
         for model_name, path_spec in customs.items():
             # Parse the path specification
             if "::" in path_spec:
@@ -288,48 +434,43 @@ class AeroMAPSProcess(object):
                 module_path = path_spec
                 # Convert model_name to CamelCase for class name
                 class_name = "".join(word.capitalize() for word in model_name.split("_"))
-            
+
             # Resolve the module path relative to the config file directory
             if not os.path.isabs(module_path):
-                module_path = os.path.normpath(
-                    os.path.join(self._config_base_dir, module_path)
-                )
-            
+                module_path = os.path.normpath(os.path.join(self._config_base_dir, module_path))
+
             if not os.path.exists(module_path):
                 raise ValueError(
-                    f"Custom model file not found: '{module_path}' "
-                    f"(model: {model_name})"
+                    f"Custom model file not found: '{module_path}' (model: {model_name})"
                 )
-            
+
             # Dynamically import the module
             spec = importlib.util.spec_from_file_location(model_name, module_path)
             if spec is None or spec.loader is None:
-                raise ImportError(
-                    f"Cannot load module from '{module_path}' "
-                    f"(model: {model_name})"
-                )
-            
+                raise ImportError(f"Cannot load module from '{module_path}' (model: {model_name})")
+
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            
+
             # Get the class from the module
             if not hasattr(module, class_name):
                 available_classes = [
-                    name for name in dir(module) 
+                    name
+                    for name in dir(module)
                     if not name.startswith("_") and isinstance(getattr(module, name), type)
                 ]
                 raise ValueError(
                     f"Class '{class_name}' not found in '{module_path}'. "
                     f"Available classes: {available_classes}"
                 )
-            
+
             model_class = getattr(module, class_name)
-            
+
             # Instantiate the model
             custom_models[model_name] = model_class(name=model_name)
-            
+
             logging.info(f"Loaded custom model '{model_name}' from '{module_path}'")
-        
+
         return custom_models
 
     def common_setup(self):
@@ -345,6 +486,35 @@ class AeroMAPSProcess(object):
         This method should be called only if end year was modified, otherwise it is called in __init__.
 
         """
+        # Initialization order is load-bearing — do not reorder:
+        #   1. _initialize_inputs()        — loads parameters.json + user JSON, then
+        #                                    calls _format_input_vectors() to pad and
+        #                                    index the *_init arrays from that JSON
+        #   2. _initialize_markets()       — pushes market YAML values (growth rates,
+        #                                    covid params, share defaults, …) into parameters
+        #   3. _initialize_climate_model() / _initialize_lca_model() / _initialize_generic_energy()
+        #   4. _initialize_vector_inputs() — loads AeroSCOPE-derived partitioning data;
+        #                                    scalars override YAML defaults for market shares,
+        #                                    vectors use .update() to fill only the historical
+        #                                    slice of already-formatted Series
+
+        # TODO : think about the execution order.
+        #    Currently it is driven by what should be available for models and what writes paramaters last (e.g. partitionning after custom setups)
+
+        # Initialize markets registry (must precede disciplines that consume it)
+        self._initialize_markets()
+        self._initialize_climate_model()
+        self._initialize_lca_model()
+        self._initialize_generic_energy()
+        self._initialize_operations()
+        self._initialize_offsets()
+        self._initialize_vector_inputs()
+
+        # Fail loudly on stale `_2019` config keys (renamed when prospection_start_year
+        # became flexible). Runs after every user surface (JSON inputs, market YAML
+        # leaves, vector/partitioning inputs) has been applied to self.parameters.
+        self._check_renamed_inputs()
+
         self.disciplines = []
         self.data = {}
         self.json = {}
@@ -359,24 +529,38 @@ class AeroMAPSProcess(object):
 
         Warning
         ---------
-        This method should be called only if end year was modified, otherwise it is called in __init__.
+        This method is called in __init__. A change of the year bounds needs no new call:
+        compute() rebuilds the MDA chain itself.
         """
-        # Initialize energy carriers
-        self._initialize_generic_energy()
-        # Initialize climate model
-        self._initialize_climate_model()
-        # Initialize LCA model
-        self._initialize_lca_model()
-        # Initialize disciplines
+        #  Initialize conventional disciplines.
+        # Here and not in common_setup because one need to create scenario
+        # and declare constraints as models from the same place. TODO; clarify why though.
         self._initialize_disciplines()
 
+        # TODO: expose these MDA settings (tolerance, max_mda_iter, inner_mda_name,
+        # ...) as kwargs read from the configuration file instead of hardcoding them.
+        # Tolerance must be tight enough to resolve the price-elastic demand loop
+        # (doc_net_energy_per_rpk_mean <-> rpk). At 1e-5 the Gauss-Seidel solver
+        # reports convergence while that coupling is still ~25% off in SAF-type
+        # scenarios; max_mda_iter gives it room to reach the tighter tolerance.
+        # Tuning these from a notebook is a minefield -- assign on the chain, not on
+        # its inner MDAs, and see "Tuning an MDAChain" in aeromaps/core/gemseo.py.
         self.mda_chain = MDAChain(
             disciplines=self.disciplines,
-            tolerance=1e-5,
+            tolerance=1e-10,
+            max_mda_iter=200,
             initialize_defaults=True,
             inner_mda_name="MDAGaussSeidel",
             log_convergence=True,
         )
+        self._configure_mda_chain()
+
+    def _configure_mda_chain(self):
+        """Install on ``mda_chain`` what its settings do not carry, so a rebuilt chain gets it too."""
+        # Missing values travel beside the coupling vector rather than inside it.
+        freeze_nan_masks_after_first_sweep(self.mda_chain)
+        # Models declare the physical domain of their couplings; the solver enforces it.
+        apply_coupling_bounds(self.mda_chain, self.disciplines)
 
     def setup_optimisation(self):
         """Configure the process for GEMSEO-based optimization.
@@ -394,9 +578,6 @@ class AeroMAPSProcess(object):
         ``gemseo_settings`` for objective, design space, scenario type,
         and formulation.
         """
-        self._initialize_generic_energy()
-        self._initialize_climate_model()
-        self._initialize_lca_model()
         self._initialize_disciplines()
 
         self.scenario = create_scenario(
@@ -464,22 +645,37 @@ class AeroMAPSProcess(object):
         updates the internal data structures with model outputs.
         """
         input_data = self._pre_compute()
+        ran_mda = False
         if hasattr(self, "scenario") and self.scenario:
             if hasattr(self, "scenario_adapted") and self.scenario_adapted:
-                print("Running bi-level MDO")
+                if self.gemseo_settings.get("algorithm_outer") is None:
+                    raise ValueError(
+                        "Cannot run bi-level MDO: 'algorithm_outer' is not set in gemseo_settings."
+                    )
+                logging.info("Running bi-level MDO")
                 # self.scenario.default_inputs.update(self.scenario.options)
                 self.scenario_adapted.execute(self.gemseo_settings["algorithm_outer"])
             else:
-                print("Running MDO")
+                if self.gemseo_settings.get("algorithm") is None:
+                    raise ValueError("Cannot run MDO: 'algorithm' is not set in gemseo_settings.")
+                logging.info("Running MDO")
                 self.scenario.execute(self.gemseo_settings["algorithm"])
         else:
             if not hasattr(self, "mda_chain") or self.mda_chain is None:
                 raise ValueError("MDA chain not created. Please call setup_mda() first.")
             else:
-                print("Running MDA")
+                logging.info("Running MDA")
                 self.mda_chain.execute(input_data=input_data)
+                ran_mda = True
 
         self._update_data_from_model()
+
+        # Checked after the outputs have been harvested, so that a failed run is still
+        # inspectable by whoever catches the error.
+        if ran_mda:
+            check_mda_convergence(
+                self.mda_chain, context=self._mda_context, on_failure=self.on_mda_failure
+            )
 
     def get_dataframes(self):
         """Return all main DataFrames as a dictionary, generated on demand.
@@ -531,18 +727,25 @@ class AeroMAPSProcess(object):
         """
         if file_name is None:
             file_name = self._resolve_config_path(
-                "data", "outputs", "json_outputs_file",
-                default_filename="outputs.json"
+                "data", "outputs", "json_outputs_file", default_filename="outputs.json"
             )
+        if file_name is None:
+            raise ValueError("Cannot resolve output JSON file path. Check your configuration.")
 
         # Ensure the directory exists
-        os.makedirs(os.path.dirname(file_name), exist_ok=True)
+        try:
+            os.makedirs(os.path.dirname(file_name), exist_ok=True)
+        except OSError as e:
+            raise OSError(f"Cannot create output directory for '{file_name}': {e}") from e
 
         # Retrieve the data from the model
         json_data = self.get_json()
 
-        with open(file_name, "w", encoding="utf-8") as f:
-            dump(json_data, f, ensure_ascii=False, indent=4)
+        try:
+            with open(file_name, "w", encoding="utf-8") as f:
+                dump(json_data, f, ensure_ascii=False, indent=4)
+        except OSError as e:
+            raise OSError(f"Failed to write JSON output to '{file_name}': {e}") from e
 
     def write_excel(self, file_name=None):
         """Write main result tables to an Excel workbook.
@@ -558,18 +761,22 @@ class AeroMAPSProcess(object):
         """
         if file_name is None:
             file_name = self._resolve_config_path(
-                "data", "outputs", "excel_outputs_file",
-                default_filename="data.xlsx"
+                "data", "outputs", "excel_outputs_file", default_filename="data.xlsx"
             )
-        with pd.ExcelWriter(file_name) as writer:
-            self._get_data_information_df().to_excel(writer, sheet_name="Data Information")
-            self._get_vector_inputs_df().to_excel(writer, sheet_name="Vector Inputs")
-            self._get_float_inputs_df().to_excel(writer, sheet_name="Float Inputs")
-            self._get_str_inputs_df().to_excel(writer, sheet_name="String Inputs")
-            self._get_vector_outputs_df().to_excel(writer, sheet_name="Vector Outputs")
-            self._get_float_outputs_df().to_excel(writer, sheet_name="Float Outputs")
-            self._get_climate_outputs_df().to_excel(writer, sheet_name="Climate Outputs")
-            # self.lca_outputs_xarray.to_excel(writer, sheet_name="LCA Outputs")
+        if file_name is None:
+            raise ValueError("Cannot resolve output Excel file path. Check your configuration.")
+        try:
+            with pd.ExcelWriter(file_name) as writer:
+                self._get_data_information_df().to_excel(writer, sheet_name="Data Information")
+                self._get_vector_inputs_df().to_excel(writer, sheet_name="Vector Inputs")
+                self._get_float_inputs_df().to_excel(writer, sheet_name="Float Inputs")
+                self._get_str_inputs_df().to_excel(writer, sheet_name="String Inputs")
+                self._get_vector_outputs_df().to_excel(writer, sheet_name="Vector Outputs")
+                self._get_float_outputs_df().to_excel(writer, sheet_name="Float Outputs")
+                self._get_climate_outputs_df().to_excel(writer, sheet_name="Climate Outputs")
+                # self.lca_outputs_xarray.to_excel(writer, sheet_name="LCA Outputs")
+        except OSError as e:
+            raise OSError(f"Failed to write Excel output to '{file_name}': {e}") from e
 
     def generate_n2(self):
         """Generate an N2 diagram for the current disciplines.
@@ -579,6 +786,233 @@ class AeroMAPSProcess(object):
         """
         generate_n2_plot(self.disciplines)
 
+    @staticmethod
+    def _region_of(discipline):
+        """Return the region namespace of a discipline, or None if unnamespaced.
+
+        Multi-regional disciplines have their I/O renamed ``<region>:<var>`` by
+        :func:`aeromaps.core.gemseo.apply_namespace_to_discipline`; single-region
+        disciplines have no ``:`` prefix.
+        """
+        try:
+            for name in discipline.input_grammar.names:
+                if ":" in name:
+                    return name.split(":", 1)[0]
+        except Exception:
+            pass
+        return None
+
+    def describe_models(self, include_agnostic=True, scope=None, domain=None, display=True):
+        """Summarise every discipline wired into this process.
+
+        Surfaces, for each discipline, its **domain** (air traffic, fleet, energy,
+        costs, climate, … — derived from the model class's module path under
+        ``aeromaps.models``, so new models classify automatically), its
+        :attr:`~aeromaps.models.base.AeroMAPSModel.MARKET_SCOPE`
+        (per-market / cross-market / aggregator / market-agnostic), its
+        :attr:`~aeromaps.models.base.AeroMAPSModel.MODEL_APPROACH` (top-down /
+        bottom-up, where applicable), its **coupling
+        role** — ``loop`` (inside the MDA feedback cycle, re-run every iteration and
+        therefore driving convergence cost) vs ``feed-fwd`` (run once), derived from
+        the GEMSEO coupling structure — the market it is bound to, its region namespace
+        (multi-regional runs) and its I/O counts. This is the topology + cost view that
+        is otherwise only recoverable by reading the factory wiring and the N2 plot.
+
+        Parameters
+        ----------
+        include_agnostic : bool
+            Include ``market_agnostic`` disciplines in the per-discipline table.
+            True by default (all disciplines are shown, grouped by domain); pass
+            False for the market-centric view that hides them. They are always
+            counted in the summaries either way.
+        scope : str or None
+            If set (one of :data:`~aeromaps.models.base.MARKET_SCOPES`), restrict
+            the table to that scope only.
+        domain : str or None
+            If set (one of the domains listed in the domain summary, e.g.
+            ``"impacts/costs"``), restrict the table to that domain only.
+            Combines with ``scope``.
+        display : bool
+            If True, print the summary; the string is returned in either case.
+
+        Returns
+        -------
+        str
+            The formatted multi-line summary.
+        """
+        from aeromaps.models.base import MARKET_SCOPES
+
+        _ORDER = ["per_market", "cross_market", "aggregator", "market_agnostic"]
+        disciplines = list(getattr(self, "disciplines", []) or [])
+
+        def _domain(model):
+            # Domain = the model's home (sub)package under aeromaps.models, e.g.
+            # "impacts/generic_energy_model" or "air_transport/air_traffic".
+            # Derived from the class's module path — no per-model annotation, so
+            # new models classify automatically. The trailing module file is
+            # dropped to keep package-level granularity (root-level modules keep
+            # their own name).
+            parts = (type(model).__module__ or "?").split(".")
+            if parts[:2] == ["aeromaps", "models"]:
+                parts = parts[2:]
+            pkg = parts[:-1] or parts
+            return "/".join(pkg[:2]) if pkg else "?"
+
+        # Which disciplines sit inside the MDA feedback loop (strongly coupled) — they
+        # are re-executed on every Gauss-Seidel iteration and drive convergence cost;
+        # the rest are feed-forward (run once). Best-effort: skip on any error/version.
+        strong_ids, coupling_available = set(), False
+        try:
+            from gemseo.core.coupling_structure import CouplingStructure
+
+            strong_ids = {
+                id(d) for d in CouplingStructure(disciplines).strongly_coupled_disciplines
+            }
+            coupling_available = True
+        except Exception:
+            pass
+
+        rows = []
+        counts = {s: 0 for s in _ORDER}
+        for discipline in disciplines:
+            model = getattr(discipline, "model", None)
+            if model is None:
+                continue
+            model_scope = getattr(model, "MARKET_SCOPE", "market_agnostic")
+            counts[model_scope] = counts.get(model_scope, 0) + 1
+
+            # Market binding: the market_id for per-market disciplines, the market
+            # count for the spanning ones, "-" when the discipline ignores markets.
+            if model_scope == "per_market":
+                market = str(getattr(model, "market_id", "?"))
+            elif model_scope in ("cross_market", "aggregator"):
+                ids = getattr(model, "passenger_market_ids", None) or getattr(
+                    model, "freight_market_ids", None
+                )
+                market = f"(all: {len(ids)})" if ids else "(all)"
+            else:
+                market = "-"
+
+            try:
+                n_in = len(list(discipline.input_grammar.names))
+                n_out = len(list(discipline.output_grammar.names))
+            except Exception:
+                n_in = n_out = "?"
+
+            rows.append(
+                {
+                    "domain": _domain(model),
+                    "scope": model_scope,
+                    "approach": getattr(model, "MODEL_APPROACH", None) or "—",
+                    "coupling": (
+                        ("loop" if id(discipline) in strong_ids else "feed-fwd")
+                        if coupling_available
+                        else "?"
+                    ),
+                    "model": type(model).__name__,
+                    "instance": getattr(model, "name", None) or getattr(discipline, "name", "?"),
+                    "region": self._region_of(discipline) or "",
+                    "market": market,
+                    "n_in": n_in,
+                    "n_out": n_out,
+                }
+            )
+
+        # Row filtering for the table (summaries always count everything).
+        shown = rows
+        if domain is not None:
+            available_domains = sorted({r["domain"] for r in rows})
+            if domain not in available_domains:
+                raise ValueError(f"domain must be one of {available_domains}; got {domain!r}")
+            shown = [r for r in shown if r["domain"] == domain]
+        if scope is not None:
+            if scope not in MARKET_SCOPES:
+                raise ValueError(f"scope must be one of {sorted(MARKET_SCOPES)}; got {scope!r}")
+            shown = [r for r in shown if r["scope"] == scope]
+        elif not include_agnostic and domain is None:
+            shown = [r for r in shown if r["scope"] != "market_agnostic"]
+
+        rank = {s: i for i, s in enumerate(_ORDER)}
+        shown.sort(
+            key=lambda r: (r["domain"], rank.get(r["scope"], 99), r["market"], r["instance"])
+        )
+
+        has_region = any(r["region"] for r in rows)
+        n_coupled = sum(1 for r in rows if r["coupling"] == "loop")
+
+        domain_counts = {}
+        for r in rows:
+            domain_counts[r["domain"]] = domain_counts.get(r["domain"], 0) + 1
+
+        lines = [f"{type(self).__name__}: {len(rows)} disciplines"]
+        lines.append("")
+        lines.append("Domain summary:")
+        dom_width = max((len(d) for d in domain_counts), default=0)
+        for d in sorted(domain_counts, key=lambda d: (-domain_counts[d], d)):
+            lines.append(f"  {d:<{dom_width}}{domain_counts[d]:>5}")
+        lines.append("")
+        lines.append("Market scope summary:")
+        for s in _ORDER:
+            lines.append(f"  {s:<16}{counts.get(s, 0):>4}")
+        lines.append(f"  {'-' * 20}")
+        lines.append(f"  {'total':<16}{len(rows):>4}")
+        if coupling_available:
+            lines.append("")
+            lines.append(
+                f"  in MDA feedback loop: {n_coupled} / {len(rows)} disciplines "
+                f"(re-run every iteration); {len(rows) - n_coupled} feed-forward"
+            )
+        lines.append("")
+
+        hidden = len(rows) - len(shown)
+        if shown:
+            # (key, header, max_width) — column widths are fitted to the data up to
+            # max_width; longer cells are truncated with an ellipsis to keep alignment.
+            cols = [
+                ("domain", "DOMAIN", 30),
+                ("scope", "SCOPE", 15),
+                ("approach", "APPROACH", 10),
+            ]
+            if coupling_available:
+                cols.append(("coupling", "COUPLING", 9))
+            cols += [("model", "MODEL", 40), ("instance", "INSTANCE", 30)]
+            if has_region:
+                cols.append(("region", "REGION", 12))
+            cols += [("market", "MARKET", 14), ("n_in", "#IN", 4), ("n_out", "#OUT", 4)]
+
+            def _cell(value, width):
+                text = str(value)
+                if len(text) > width:
+                    text = text[: width - 1] + "…"
+                return f"{text:<{width}}  "
+
+            widths = {
+                key: min(maxw, max(len(header), *(len(str(r[key])) for r in shown)))
+                for key, header, maxw in cols
+            }
+            header = "  " + "".join(_cell(title, widths[key]) for key, title, _ in cols)
+            lines.append(header)
+            lines.append("  " + "-" * (len(header) - 2))
+            for r in shown:
+                lines.append("  " + "".join(_cell(r[key], widths[key]) for key, _, _ in cols))
+            if coupling_available:
+                lines.append("")
+                lines.append(
+                    "  COUPLING: 'loop' = inside the MDA feedback cycle (cost scales with "
+                    "iterations); 'feed-fwd' = executed once."
+                )
+        if hidden and scope is None and domain is None and not include_agnostic:
+            lines.append("")
+            lines.append(
+                f"  ({hidden} market_agnostic disciplines hidden; "
+                f"pass include_agnostic=True to show)"
+            )
+
+        output = "\n".join(lines)
+        if display:
+            print(output)
+        return output
+
     def list_available_plots(self):
         """List the names of supported plots.
 
@@ -587,7 +1021,7 @@ class AeroMAPSProcess(object):
         plot_names
             List of strings identifying available plot functions.
         """
-        return list(available_plots.keys())
+        return list([*available_plots.keys(), *available_plots_fleet.keys()])
 
     def list_float_inputs(self):
         """Return the current scalar input values.
@@ -609,7 +1043,17 @@ class AeroMAPSProcess(object):
         """
         return self.data["str_inputs"]
 
-    def plot(self, name, save=False, size_inches=None, remove_title=False):
+    def plot(
+        self,
+        name,
+        save=False,
+        size_inches=None,
+        remove_title=False,
+        fig=None,
+        ax=None,
+        legend=True,
+        **kwargs,
+    ):
         """Generate a predefined AeroMAPS plot.
 
         Depending on the plot name, this method uses either generic or
@@ -626,6 +1070,15 @@ class AeroMAPSProcess(object):
             Optional figure size in inches as a tuple or list.
         remove_title
             Whether to remove the plot title before saving.
+        fig : matplotlib.figure.Figure, optional
+            Existing figure to draw into. If provided together with ``ax``,
+            no new figure/axes are created.
+        ax : matplotlib.axes.Axes, optional
+            Existing axes to draw into. Must be provided together with ``fig``.
+        legend : bool or str, optional
+            Controls the legend. ``True`` (default) keeps the legend as created
+            by the plot. ``False`` hides it. A string value (e.g. ``"upper right"``)
+            moves the legend to the given location.
 
         Returns
         -------
@@ -633,33 +1086,36 @@ class AeroMAPSProcess(object):
             Object holding the created plot, as returned by the plot
             function.
         """
+        # Extra keywords reach the plot class, so options a plot exposes on its
+        # constructor (mfsp_type, or the decomposition's anchors) can be set from
+        # a live process. Matches ResultsView.plot, which already forwards them.
+        plot_kwargs = dict(fig=fig, ax=ax, legend=legend, **kwargs)
         if name in available_plots_fleet:
             try:
-                # todo: if we pass the process to the plot, fleet_model is no longer needed as an argument.
-                fig = available_plots_fleet[name](self, self.fleet_model)
+                fig_obj = available_plots_fleet[name](self, **plot_kwargs)
                 if save:
                     if size_inches is not None:
-                        fig.fig.set_size_inches(size_inches)
+                        fig_obj.fig.set_size_inches(size_inches)
                     if remove_title:
-                        fig.fig.gca().set_title("")
-                    fig.fig.savefig(f"{name}.pdf", bbox_inches="tight")
+                        fig_obj.fig.gca().set_title("")
+                    fig_obj.fig.savefig(f"{name}.pdf", bbox_inches="tight")
             except AttributeError as e:
                 raise NameError(
                     f"Plot {name} requires using bottom up fleet model. Original error: {e}"
                 )
         elif name in available_plots:
-            fig = available_plots[name](self)
+            fig_obj = available_plots[name](self, **plot_kwargs)
             if save:
                 if size_inches is not None:
-                    fig.fig.set_size_inches(size_inches)
+                    fig_obj.fig.set_size_inches(size_inches)
                 if remove_title:
-                    fig.fig.gca().set_title("")
-                fig.fig.savefig(f"{name}.pdf", bbox_inches="tight")
+                    fig_obj.fig.gca().set_title("")
+                fig_obj.fig.savefig(f"{name}.pdf", bbox_inches="tight")
         else:
             raise NameError(
                 f"Plot {name} is not available. List of available plots: {list(available_plots.keys()), list(available_plots_fleet.keys())}"
             )
-        return fig
+        return fig_obj
 
     def _pre_compute(self):
         """Prepare inputs and dependent models before execution.
@@ -675,22 +1131,53 @@ class AeroMAPSProcess(object):
             Dictionary of input variable names and values for
             execution.
         """
+        self._resize_to_year_bounds()
         input_data = self.parameters.to_dict()
         if self.fleet is not None:
             # Necessary when user hard coded the fleet
             self.fleet_model.fleet.all_aircraft_elements = (
                 self.fleet_model.fleet.get_all_aircraft_elements()
             )
+            self.fleet_model._initialize_df()
             self.fleet_model.compute()
 
             # This is needed since fleet model is particular discipline
             input_data["dummy_fleet_model_output"] = np.array([1.0])
 
-        # Initialize the dataframes witjh latest parameter values
+        # Initialize the dataframes witjh latest parameter values, then re-register the
+        # coupling seeds the models rebuilt on them (e.g. for a changed end_year)
         for disc in self.disciplines:
             disc.model._initialize_df()
+            if isinstance(disc, (AeroMAPSAutoModelWrapper, AeroMAPSCustomModelWrapper)):
+                disc.refresh_coupling_seeds()
 
         return input_data
+
+    def _year_bounds(self):
+        return tuple(getattr(self.parameters, name) for name in YEAR_BOUND_NAMES)
+
+    def _resize_to_year_bounds(self):
+        """Discard the state sized on previous year bounds when they have changed.
+
+        The year index and output frames are built at creation, the disciplines cache
+        their outputs, and the MDA chain sizes its coupling defaults and solver bounds
+        at its first execution: all of them hold arrays over the previous years.
+        """
+        if self._year_bounds() == self._sized_year_bounds:
+            return
+        self._initialize_years()
+        self.data["vector_outputs"] = pd.DataFrame(index=self.data["years"]["full_years"])
+        self.data["climate_outputs"] = pd.DataFrame(index=self.data["years"]["climate_full_years"])
+        for disc in self.disciplines:
+            if disc.cache is not None:
+                disc.cache.clear()
+        if getattr(self, "mda_chain", None) is not None:
+            # Same settings, but the coupling defaults are initialised again.
+            settings = self.mda_chain.settings.model_copy(
+                update={"initialize_defaults": True}, deep=True
+            )
+            self.mda_chain = MDAChain(disciplines=self.disciplines, settings_model=settings)
+            self._configure_mda_chain()
 
     def _initialize_configuration(self):
         """Load and merge configuration settings.
@@ -702,7 +1189,11 @@ class AeroMAPSProcess(object):
         # Load the default configuration file
         self._default_config = read_yaml_file(DEFAULT_CONFIG_PATH)
         self.config = deepcopy(self._default_config)
-        
+        if not self.config:
+            raise RuntimeError(
+                f"Default configuration file is empty or missing: '{DEFAULT_CONFIG_PATH}'"
+            )
+
         # Set the base directory for resolving relative paths
         self._config_base_dir = DEFAULT_RESOURCES_DATA_DIR
 
@@ -854,7 +1345,7 @@ class AeroMAPSProcess(object):
         -------
         path
             Resolved absolute path.
-            
+
         Notes
         -----
         If the user specifies `"default"` as the value, the path will be resolved
@@ -862,7 +1353,7 @@ class AeroMAPSProcess(object):
         This is useful when the package is installed via pip and relative paths would not work.
         """
         resolved_path = None
-        
+
         # First check if user explicitly set this in their config
         user_value = self._get_user_config_value(*keys)
         if user_value is not None and isinstance(user_value, str):
@@ -873,24 +1364,36 @@ class AeroMAPSProcess(object):
                     if os.path.isabs(default_value):
                         resolved_path = Path(default_value)
                     else:
-                        resolved_path = Path(os.path.normpath(os.path.join(DEFAULT_RESOURCES_DATA_DIR, default_value)))
+                        resolved_path = Path(
+                            os.path.normpath(
+                                os.path.join(DEFAULT_RESOURCES_DATA_DIR, default_value)
+                            )
+                        )
+                elif default_filename is not None:
+                    resolved_path = Path(os.path.join(DEFAULT_RESOURCES_DATA_DIR, default_filename))
             elif os.path.isabs(user_value):
                 resolved_path = Path(user_value)
             else:
-                resolved_path = Path(os.path.normpath(os.path.join(self._config_base_dir, user_value)))
-        
+                resolved_path = Path(
+                    os.path.normpath(os.path.join(self._config_base_dir, user_value))
+                )
+
         # Check if value exists in merged config (from default config)
-        elif (config_value := self._get_config_value(*keys)) is not None and isinstance(config_value, str):
+        elif (config_value := self._get_config_value(*keys)) is not None and isinstance(
+            config_value, str
+        ):
             if os.path.isabs(config_value):
                 resolved_path = Path(config_value)
             else:
                 # Resolve relative to default resources/data directory
-                resolved_path = Path(os.path.normpath(os.path.join(DEFAULT_RESOURCES_DATA_DIR, config_value)))
-        
+                resolved_path = Path(
+                    os.path.normpath(os.path.join(DEFAULT_RESOURCES_DATA_DIR, config_value))
+                )
+
         # Fallback to default filename if provided
         elif default_filename is not None:
             resolved_path = Path(os.path.join(DEFAULT_RESOURCES_DATA_DIR, default_filename))
-        
+
         # Warn if the resolved path doesn't exist
         if resolved_path is not None and not resolved_path.exists():
             config_key = ".".join(keys)
@@ -898,7 +1401,7 @@ class AeroMAPSProcess(object):
                 f"Configuration file not found: '{resolved_path}' "
                 f"(config key: {config_key}). Please check the path in your configuration file."
             )
-        
+
         return resolved_path
 
     def _initialize_data(self):
@@ -920,6 +1423,238 @@ class AeroMAPSProcess(object):
         self.data["climate_outputs"] = pd.DataFrame(index=self.data["years"]["climate_full_years"])
         self.data["lca_outputs"] = xr.DataArray()
 
+    def _initialize_markets(self):
+        """Load the user-defined markets registry.
+
+        Reads the ``markets.yaml`` path from the user config, instantiates a
+        :class:`MarketManager` and stores it as ``self.markets``.  Flattened
+        per-market input values are pushed into ``self.parameters`` using the
+        ``<market_id>_<leaf_key>`` convention, analogous to the generic energy
+        pathway pattern in :meth:`_instantiate_generic_energy_models`.
+
+        Sub-grouping keys under ``inputs`` (e.g. ``initial``, ``growth``,
+        ``covid``, ``measures``, ``efficiency_simple``, ``costs``) are treated
+        as organisational groupings only: their names are *not* included in the
+        flattened variable names.  This makes names like ``short_range_rpk_share_last_historical_year``
+        coincide with legacy flat names in ``parameters.json``, so for default
+        scenarios the push is a numerical no-op.  Names introduced under new
+        sub-groupings are harmless extras until Phase 2 consumes them.
+
+        The optional ``global`` block holds settings shared across all markets.
+        It may be omitted entirely; every entry has a default:
+
+        - ``demand.model`` — build-time selector of the passenger demand model:
+          ``cagr`` (default), ``cagr_elasticity``, ``constant_elasticity`` or
+          ``logistic_income``.  Legacy fallback: ``elasticity.use_elasticity:
+          true`` selects ``cagr_elasticity`` when ``demand.model`` is absent.
+        - ``load_factor.model`` — load factor model selector: ``quadratic``
+          (default) or ``simple_interpolation``.
+        - any other sub-block (e.g. ``elasticity``) — scalar parameters
+          flattened into ``self.parameters`` *without* market prefix (top-level
+          sub-block names are dropped, like ``inputs`` groupings).  Beware of
+          collisions: these land after ``parameters.json`` is loaded and
+          silently override same-named entries, which is why the two selector
+          sub-blocks above are popped *before* the flatten loop (their ``model``
+          leaf would otherwise clobber the IAM ``model`` parameter).
+
+        Always runs: when ``models.markets`` is absent from the user config the
+        default ``default_markets/markets.yaml`` is used, reproducing the legacy
+        four-market numerics exactly.  A custom file can be supplied via
+        ``models.markets.markets_data_file`` in the user config.
+        """
+        self.markets = MarketManager()
+        self.markets_data = {}
+
+        # Always load markets — default_markets/markets.yaml is the fallback when the
+        # user config has no models.markets block.  A custom file can be pointed to via
+        # models.markets.markets_data_file in the user config.yaml.
+        markets_file_path = self._resolve_config_path(
+            "models",
+            "markets",
+            "markets_data_file",
+            default_filename="default_markets/markets.yaml",
+        )
+        if markets_file_path is None or not markets_file_path.exists():
+            return
+
+        self.markets_data = read_yaml_file(str(markets_file_path))
+
+        # Pop the optional ``defaults`` block (keyed by traffic_type) so it is not
+        # treated as a market.  Each market's ``inputs`` is deep-merged on top of
+        # the corresponding traffic_type defaults — market values win at every
+        # leaf, lists are replaced wholesale, and absent sub-groups stay absent
+        # (so optional disciplines remain opt-in via their factory checks).
+        defaults = self.markets_data.pop("defaults", {}) or {}
+
+        # Pop the optional ``global`` block: scalars shared across all markets,
+        # flattened into ``self.parameters`` without market prefix.  The
+        # ``elasticity.use_elasticity`` flag controls whether the cost-feedback
+        # elasticity layer is wired into the discipline graph; it is read here
+        # so the case distinction lives in YAML rather than in model dicts.
+        globals_block = self.markets_data.pop("global", {}) or {}
+        # ``demand.model`` selects the passenger demand model among four modes:
+        #   ``cagr``               — CAGR RPKMarket chain (no price feedback);
+        #   ``cagr_elasticity``    — CAGR chain + RPKElasticity (airfare feedback);
+        #   ``constant_elasticity``— RPKPriceIncomeElasticity (income/price model);
+        #   ``logistic_income``    — RPKLogisticIncomePriceElasticity.
+        # Build-time selector, not a model parameter, so the ``demand`` sub-block
+        # is dropped before flattening. ``elasticity.use_elasticity`` is kept as a
+        # legacy fallback for configs predating ``demand.model``.
+        with_elasticity = bool((globals_block.get("elasticity") or {}).get("use_elasticity", False))
+        demand_model = (globals_block.pop("demand", {}) or {}).get("model")
+        if demand_model is None:
+            demand_model = "cagr_elasticity" if with_elasticity else "cagr"
+        # ``load_factor.model`` selects the per-market load factor model:
+        #   ``quadratic``            — LoadFactorMarket (quadratic curve, default);
+        #   ``simple_interpolation`` — LoadFactorMarketSimpleInterpolation
+        #                              (piece-wise linear via aeromaps_interpolation_function).
+        # Build-time selector like ``demand.model``: popped before the flatten
+        # loop so the string is not pushed into parameters as a stray ``model``.
+        load_factor_block = globals_block.pop("load_factor", {}) or {}
+        load_factor_model = load_factor_block.get("model", "quadratic")
+        for value in globals_block.values():
+            if isinstance(value, dict):
+                flattened = _flatten_dict(value)
+                # ``use_elasticity`` is a build-time toggle, not a model parameter.
+                flattened.pop("use_elasticity", None)
+                self.parameters.from_dict(self._convert_custom_data_types(flattened))
+
+        def _deep_merge(base: dict, override: dict) -> dict:
+            out = dict(base)
+            for k, v in override.items():
+                if isinstance(v, dict) and isinstance(out.get(k), dict):
+                    out[k] = _deep_merge(out[k], v)
+                else:
+                    out[k] = v
+            return out
+
+        # The first level of the yaml conf file contains all the markets
+        market_ids = list(self.markets_data.keys())
+
+        for market_id in market_ids:
+            market_data = self.markets_data[market_id]
+            if "name" not in market_data:
+                raise ValueError("The market configuration file should contain its name")
+            if "inputs" not in market_data:
+                raise ValueError("The market configuration file should contain inputs")
+
+            tt_defaults = defaults.get(market_data.get("traffic_type"), {})
+            market_data["inputs"] = _deep_merge(
+                tt_defaults.get("inputs", {}),
+                market_data.get("inputs", {}),
+            )
+
+            market = Market(
+                id=market_id,
+                name=market_data["name"],
+                traffic_type=market_data.get("traffic_type"),
+                traffic_unit=market_data.get("traffic_unit"),
+            )
+            self.markets.add(market)
+
+            # Flatten each input group with <market_id> prefix and push values to parameters.
+            inputs = market_data["inputs"]
+            for key, value in inputs.items():
+                if isinstance(value, dict):
+                    flattened_yaml = _flatten_dict(value, market.id)
+                    inputs[key] = self._convert_custom_data_types(flattened_yaml)
+                    self.parameters.from_dict(inputs[key])
+
+            market_data["inputs"] = inputs
+            self.markets_data[market_id] = market_data
+
+        # Shares feed the last-historical-year traffic/energy split, so a set that
+        # does not sum to 100% silently rescales the whole scenario. Hard-error.
+        self._validate_market_shares()
+
+        if demand_model in ("cagr", "cagr_elasticity"):
+            with_elast = demand_model == "cagr_elasticity"
+            self.models.update(
+                create_market_rpk_models(
+                    self.markets, self.markets_data, with_elasticity=with_elast
+                )
+            )
+            self.models.update(
+                create_market_rpk_aggregator(self.markets, with_elasticity=with_elast)
+            )
+            if with_elast:
+                self.models.update(create_market_rpk_elasticity(self.markets))
+        elif demand_model in ("constant_elasticity", "logistic_income"):
+            # Price-coupled demand model: owns the per-market RPK split and its
+            # own price feedback, so the CAGR chain / RPKElasticity are skipped.
+            self.models.update(
+                create_market_rpk_demand_model(
+                    self.markets, self.markets_data, demand_model=demand_model
+                )
+            )
+        else:
+            raise ValueError(
+                f"Unknown global.demand.model '{demand_model}'. Expected one of: "
+                "cagr, cagr_elasticity, constant_elasticity, logistic_income."
+            )
+        self.models.update(create_market_rtk_models(self.markets, self.markets_data))
+        self.models.update(create_market_rtk_aggregator(self.markets))
+        self.models.update(create_market_ask_models(self.markets))
+        self.models.update(
+            create_market_load_factor_models(self.markets, load_factor_model=load_factor_model)
+        )
+
+    # Tolerance [%] on each last-historical-year share sum vs 100%.
+    _SHARE_SUM_TOLERANCE = 0.2
+
+    def _validate_market_shares(self):
+        """Error if the declared market shares are not internally consistent.
+
+        Three sums must each reach 100% within ``_SHARE_SUM_TOLERANCE``:
+
+        - ``rpk_share_last_historical_year`` over all passenger markets,
+        - ``rtk_share_last_historical_year`` over all freight markets,
+        - ``energy_share_last_historical_year`` over all markets (passenger + freight).
+
+        The flattened ``<market_id>_<leaf>`` values are read from
+        ``self.parameters``. These shares split the last-historical-year traffic
+        and energy across markets, so a sum off 100% silently rescales the whole
+        scenario; a deviation beyond the tolerance is a hard error rather than a
+        warning.
+        """
+        tol = self._SHARE_SUM_TOLERANCE
+        passenger_ids = [m.id for m in self.markets.get(traffic_type="passenger")]
+        freight_ids = [m.id for m in self.markets.get(traffic_type="freight")]
+        all_ids = self.markets.get_ids()
+
+        def _share_sum(ids, leaf):
+            return sum(float(getattr(self.parameters, f"{mid}_{leaf}", 0.0) or 0.0) for mid in ids)
+
+        checks = (
+            (
+                "rpk_share_last_historical_year (passenger markets)",
+                passenger_ids,
+                "rpk_share_last_historical_year",
+            ),
+            (
+                "rtk_share_last_historical_year (freight markets)",
+                freight_ids,
+                "rtk_share_last_historical_year",
+            ),
+            (
+                "energy_share_last_historical_year (all markets)",
+                all_ids,
+                "energy_share_last_historical_year",
+            ),
+        )
+        errors = []
+        for label, ids, leaf in checks:
+            if not ids:
+                continue
+            total = _share_sum(ids, leaf)
+            if abs(total - 100.0) > tol:
+                errors.append(f"  - {label}: sums to {total:.4f}% (expected 100% ± {tol}%)")
+        if errors:
+            raise ValueError(
+                "Inconsistent market shares in the markets data file "
+                f"(must each sum to 100% ± {tol}%):\n" + "\n".join(errors)
+            )
+
     def _initialize_generic_energy(self):
         """Initialize generic energy resources, processes, and carriers.
 
@@ -931,7 +1666,7 @@ class AeroMAPSProcess(object):
         energy_config = self._get_user_config_value("models", "energy", default=None)
         if energy_config is None:
             return
-            
+
         self._read_generic_resources_data()
         self._read_generic_process_data()
         self._instantiate_generic_energy_models()
@@ -947,16 +1682,20 @@ class AeroMAPSProcess(object):
 
         # Check if resources model data file is specified in config
         resources_config = self._get_user_config_value(
-            "models", "energy", "resources_model_data_file", default=None)
+            "models", "energy", "resources_model_data_file", default=None
+        )
         if resources_config is None:
             return
 
         resources_data_file_path = self._resolve_config_path(
-            "models", "energy", "resources_model_data_file",
-            default_filename="default_energy_carriers/resources_data.yaml"
+            "models",
+            "energy",
+            "resources_model_data_file",
+            default_filename="default_energy_carriers/resources_data.yaml",
         )
 
         self.energy_resources_data = read_yaml_file(str(resources_data_file_path))
+        validate_resources_data(self.energy_resources_data, str(resources_data_file_path))
 
         # The first level of the yaml conf file contains all the pathways
         resources = list(self.energy_resources_data.keys())
@@ -986,16 +1725,20 @@ class AeroMAPSProcess(object):
 
         # Check if processes model data file is specified in config
         processes_config = self._get_user_config_value(
-            "models", "energy", "processes_model_data_file", default=None)
+            "models", "energy", "processes_model_data_file", default=None
+        )
         if processes_config is None:
             return
 
         processes_data_path = self._resolve_config_path(
-            "models", "energy", "processes_model_data_file",
-            default_filename="default_energy_carriers/processes_data.yaml"
+            "models",
+            "energy",
+            "processes_model_data_file",
+            default_filename="default_energy_carriers/processes_data.yaml",
         )
 
         self.energy_processes_data = read_yaml_file(str(processes_data_path))
+        validate_processes_data(self.energy_processes_data, str(processes_data_path))
 
         # The first level of the yaml conf file contains all the pathways
         processes = list(self.energy_processes_data.keys())
@@ -1029,53 +1772,35 @@ class AeroMAPSProcess(object):
         dictionary.
         """
         energy_carriers_data_file_path = self._resolve_config_path(
-            "models", "energy", "energy_carriers_model_data_file",
-            default_filename="default_energy_carriers/energy_carriers_data.yaml"
+            "models",
+            "energy",
+            "energy_carriers_model_data_file",
+            default_filename="default_energy_carriers/energy_carriers_data.yaml",
         )
 
         self.energy_carriers_data = read_yaml_file(str(energy_carriers_data_file_path))
+        validate_energy_carriers_data(
+            self.energy_carriers_data, str(energy_carriers_data_file_path)
+        )
 
         # The first level of the yaml conf file contains all the pathways
         pathways = list(self.energy_carriers_data.keys())
 
-        # create a metadata manager for the pathways to easily sort them later
-        self.pathways_manager = EnergyCarrierManager()
-
+        # create a metadata manager for the pathways to easily sort them later.
+        # Built by the shared helper, so results loaded from committed JSON can
+        # reconstruct the same manager from the same YAML.
         for pathway in pathways:
             pathway_data = self.energy_carriers_data[pathway]
             if "name" not in pathway_data:
                 raise ValueError("The pathway configuration file should contain its name")
             if "inputs" not in pathway_data:
                 raise ValueError("The pathway configuration file should contain inputs")
-            self.pathways_manager.add(
-                EnergyCarrierMetadata(
-                    name=pathway,
-                    aircraft_type=pathway_data.get("aircraft_type"),
-                    default=pathway_data.get("default"),
-                    mandate_type=pathway_data.get("inputs").get("mandate", {}).get("mandate_type"),
-                    energy_origin=pathway_data.get("energy_origin"),
-                    resources_used=pathway_data.get("inputs")
-                    .get("technical", {})
-                    .get("resource_names", []),
-                    resources_used_processes={
-                        el: (
-                            list(
-                                self.energy_processes_data.get(el, {})
-                                .get("inputs", {})
-                                .get("technical", {})
-                                .get(f"{el}_resource_names", [])
-                            )
-                            or [None]
-                        )[0]
-                        for el in pathway_data.get("inputs", {})
-                        .get("technical", {})
-                        .get("processes_names", [])
-                    },
-                    cost_model=pathway_data.get("cost_model"),
-                    environmental_model=pathway_data.get("environmental_model"),
-                )
-            )
+        self.pathways_manager = build_pathways_manager(
+            self.energy_carriers_data, self.energy_processes_data
+        )
 
+        for pathway in pathways:
+            pathway_data = self.energy_carriers_data[pathway]
             inputs = pathway_data["inputs"]
             # Flatten the inputs dictionary and interpolate the necessary values
             for key, value in inputs.items():
@@ -1113,6 +1838,188 @@ class AeroMAPSProcess(object):
             )
         )
 
+    def _remove_models(self, names):
+        """Recursively remove models whose key is in ``names`` from ``self.models``.
+
+        ``self.models`` mixes nested standard-group dictionaries with flat
+        factory-added entries, so the removal walks the whole structure.
+
+        Parameters
+        ----------
+        names : set of str
+            Model keys to remove wherever they appear.
+        """
+
+        def _prune(models_dict):
+            for key in list(models_dict.keys()):
+                value = models_dict[key]
+                if key in names:
+                    del models_dict[key]
+                elif isinstance(value, dict):
+                    _prune(value)
+
+        _prune(self.models)
+
+    def _initialize_operations(self):
+        """Initialize generic operational concepts.
+
+        Reads the operational concept configurations, builds concept metadata,
+        flattens and interpolates the per-concept, per-channel gain inputs
+        (fuel-efficiency gain, contrail gain, contrail overconsumption), and uses
+        the ``OperationsFactory`` to create the model that composes the concept
+        gains into the aggregate operational effects (``operations_gain``,
+        ``operations_contrails_gain``, ``operations_contrails_overconsumption``).
+        The generic model replaces the simple operations and contrails models, so
+        those are removed from the models dictionary.
+        Skipped if the models.operations key is not present in the user configuration.
+        """
+        operations_config = self._get_user_config_value("models", "operations", default=None)
+        if operations_config is None:
+            return
+
+        operations_data_file_path = self._resolve_config_path(
+            "models",
+            "operations",
+            "operations_model_data_file",
+            default_filename="default_operations/operations_data.yaml",
+        )
+
+        self.operations_data = read_yaml_file(str(operations_data_file_path))
+
+        # The first level of the yaml conf file contains all the operational concepts
+        concepts = list(self.operations_data.keys())
+
+        self.operations_manager = OperationalConceptManager()
+
+        for concept in concepts:
+            concept_data = self.operations_data[concept]
+            if "name" not in concept_data:
+                raise ValueError(
+                    "The operational concept configuration file should contain its name"
+                )
+            if concept_data["name"] != concept:
+                # The concept is registered under its key and its inputs under its name.
+                raise ValueError(
+                    f"Operational concept '{concept}': its name field "
+                    f"('{concept_data['name']}') must match its key."
+                )
+            if "inputs" not in concept_data:
+                raise ValueError("The operational concept configuration file should contain inputs")
+
+            inputs = concept_data["inputs"]
+            self.operations_manager.add(
+                OperationalConceptMetadata(
+                    name=concept,
+                    category=concept_data.get("category"),
+                    has_fuel_efficiency="fuel_efficiency" in inputs,
+                    has_contrails="contrails" in inputs,
+                )
+            )
+
+            # Flatten each channel's inputs with a "<concept>_<channel>" prefix
+            # (so fuel_efficiency.gain and contrails.gain do not collide) and interpolate.
+            for channel, value in inputs.items():
+                flattened_yaml = _flatten_dict(value, f"{concept_data['name']}_{channel}")
+                inputs[channel] = self._convert_custom_data_types(flattened_yaml)
+                self.parameters.from_dict(inputs[channel])
+
+            concept_data["inputs"] = inputs
+            self.operations_data[concept] = concept_data
+
+        # The generic operations model is the single producer of the aggregate
+        # operational effects, so drop the simple operations and contrails models.
+        self._remove_models(
+            {"operations_logistic", "operations_interpolation", "operations_contrails_simple"}
+        )
+
+        self.models.update(
+            OperationsFactory.instantiate_operations_models(
+                self.operations_data, self.operations_manager
+            )
+        )
+
+    def _initialize_offsets(self):
+        """Initialize generic offsetting schemes.
+
+        Reads the offsetting scheme configurations, builds scheme metadata, flattens
+        and interpolates the per-scheme inputs (quantity rule and price), and uses
+        the ``OffsetsFactory`` to create the model that computes each scheme's offset
+        quantity and expense and sums them into the aggregates (``carbon_offset``,
+        ``carbon_offset_price``, ``noc_carbon_offset_per_ask``). The generic model
+        replaces the simple offset models and the single-price offset cost model, so
+        those are removed from the models dictionary.
+        Skipped if the models.offsets key is not present in the user configuration.
+        """
+        offsets_config = self._get_user_config_value("models", "offsets", default=None)
+        if offsets_config is None:
+            return
+
+        offsets_data_file_path = self._resolve_config_path(
+            "models",
+            "offsets",
+            "offsets_model_data_file",
+            default_filename="default_offsets/offsets_data.yaml",
+        )
+
+        self.offsets_data = read_yaml_file(str(offsets_data_file_path))
+
+        # The first level of the yaml conf file contains all the offsetting schemes
+        schemes = list(self.offsets_data.keys())
+
+        self.offsets_manager = OffsetSchemeManager()
+
+        for scheme in schemes:
+            scheme_data = self.offsets_data[scheme]
+            if "name" not in scheme_data:
+                raise ValueError("The offsetting scheme configuration file should contain its name")
+            if scheme_data["name"] != scheme:
+                # The scheme is registered under its key and its inputs under its name.
+                raise ValueError(
+                    f"Offsetting scheme '{scheme}': its name field "
+                    f"('{scheme_data['name']}') must match its key."
+                )
+            if "inputs" not in scheme_data or "quantity" not in scheme_data["inputs"]:
+                raise ValueError(
+                    "The offsetting scheme configuration file should contain inputs with a quantity rule"
+                )
+
+            inputs = scheme_data["inputs"]
+            quantity = dict(inputs["quantity"])
+            # The mode is metadata, not an interpolated input.
+            self.offsets_manager.add(
+                OffsetSchemeMetadata(
+                    name=scheme,
+                    category=scheme_data.get("category"),
+                    quantity_mode=quantity.pop("mode", None),
+                )
+            )
+            inputs["quantity"] = quantity
+
+            # Flatten each block's inputs with a "<scheme>_<block>" prefix and interpolate.
+            for block, value in inputs.items():
+                flattened_yaml = _flatten_dict(value, f"{scheme_data['name']}_{block}")
+                inputs[block] = self._convert_custom_data_types(flattened_yaml)
+                self.parameters.from_dict(inputs[block])
+
+            scheme_data["inputs"] = inputs
+            self.offsets_data[scheme] = scheme_data
+
+        # The generic offsets model is the single producer of the aggregate offset and
+        # its price, so drop the simple offset models and the single-price cost model.
+        self._remove_models(
+            {
+                "level_carbon_offset",
+                "residual_carbon_offset",
+                "manual_carbon_offset",
+                "carbon_offset",
+                "passenger_aircraft_noc_carbon_offset",
+            }
+        )
+
+        self.models.update(
+            OffsetsFactory.instantiate_offsets_models(self.offsets_data, self.offsets_manager)
+        )
+
     def _initialize_climate_model(self):
         """Read the climate config file and instantiate ClimateModel accordingly.
 
@@ -1121,28 +2028,32 @@ class AeroMAPSProcess(object):
         - species_settings: dict, settings for each species
         - model_settings: dict, settings for the climate model
         Refer to the documentation of AeroCM for more details: https://github.com/AeroMAPS/AeroCM
-        
+
         Skipped if models.climate key is not present in the user configuration.
         """
         # Check if climate model should be used (key must be present in user config)
         climate_config = self._get_user_config_value("models", "climate", default=None)
         if climate_config is None:
             return
-            
+
         climate_model_file_path = self._resolve_config_path(
-            "models", "climate", "climate_model_data_file",
-            default_filename="../climate_data/climate_model_fair.yaml"
+            "models",
+            "climate",
+            "climate_model_data_file",
+            default_filename="../climate_data/climate_model_fair.yaml",
         )
 
         if climate_model_file_path and climate_model_file_path.exists():
             climate_model_data = read_yaml_file(str(climate_model_file_path))
             self.models.update(
-                {"climate_model": ClimateModel(
-                    name="climate_model",
-                    climate_model=climate_model_data.get("climate_model", "FaIR"),
-                    species_settings=climate_model_data.get("species_settings", {}),
-                    model_settings=climate_model_data.get("model_settings", {})
-                )}
+                {
+                    "climate_model": ClimateModel(
+                        name="climate_model",
+                        climate_model=climate_model_data.get("climate_model", "FaIR"),
+                        species_settings=climate_model_data.get("species_settings", {}),
+                        model_settings=climate_model_data.get("model_settings", {}),
+                    )
+                }
             )
 
     def _initialize_lca_model(self):
@@ -1167,29 +2078,35 @@ class AeroMAPSProcess(object):
         lca_tmp_file_path = tmp_dir / "lca_tmp.pkl"
 
         # The user can specify to load the LCA model from a temporary file, e.g. if already compiled in the same session
-        if lca_config.get("lca_model_data_file") == '#tmp':
+        if lca_config.get("lca_model_data_file") == "#tmp":
             with open(lca_tmp_file_path, "rb") as f:
                 lca_instance = dill.load(f)
-            logging.info("Loaded LCA model from temporary file (precompiled from latest run in current session).")
-            self.models.update(
-                {"life_cycle_assessment": lca_instance}
+            logging.info(
+                "Loaded LCA model from temporary file (precompiled from latest run in current session)."
             )
+            self.models.update({"life_cycle_assessment": lca_instance})
             return
 
         # Otherwise, read the LCA model file path from config
         lca_model_file_path = self._resolve_config_path(
-            "models", "life_cycle_assessment", "lca_model_data_file",
-            default_filename="../lca_data/default_lca_model.json"
+            "models",
+            "life_cycle_assessment",
+            "lca_model_data_file",
+            default_filename="../lca_data/default_lca_model.json",
         )
         if lca_model_file_path and lca_model_file_path.exists():
             # If json file, use the default LCA model class
             if lca_model_file_path.suffix.lower() == ".json":
                 lca_instance = LifeCycleAssessmentDefault(
-                        name="life_cycle_assessment",
-                        json_file=str(lca_model_file_path),
-                        split_by=self._get_config_value("models", "life_cycle_assessment", "split_by", default=None),
-                        methods=self._get_config_value("models", "life_cycle_assessment", "methods", default=None)
-                    )
+                    name="life_cycle_assessment",
+                    json_file=str(lca_model_file_path),
+                    split_by=self._get_config_value(
+                        "models", "life_cycle_assessment", "split_by", default=None
+                    ),
+                    methods=self._get_config_value(
+                        "models", "life_cycle_assessment", "methods", default=None
+                    ),
+                )
             # If yaml file, use the custom LCA model class
             elif lca_model_file_path.suffix.lower() in [".yaml", ".yml"]:
                 if LCA_PACKAGES_INSTALLED is False:
@@ -1200,16 +2117,17 @@ class AeroMAPSProcess(object):
                 lca_instance = LifeCycleAssessmentCustom(
                     name="life_cycle_assessment",
                     configuration_file=lca_model_file_path,
-                    split_by=self._get_config_value("models", "life_cycle_assessment", "split_by", default=None)
+                    split_by=self._get_config_value(
+                        "models", "life_cycle_assessment", "split_by", default=None
+                    ),
                 )
             else:
                 raise ValueError(
-                    "LCA model file must be either a .json (default LCA model) or .yaml/.yml (custom LCA model) file.")
+                    "LCA model file must be either a .json (default LCA model) or .yaml/.yml (custom LCA model) file."
+                )
 
             # Update the models dictionary
-            self.models.update(
-                {"life_cycle_assessment": lca_instance}
-            )
+            self.models.update({"life_cycle_assessment": lca_instance})
 
             # Store the LCA model instance in a temporary file for faster loading in the same session
             with open(lca_tmp_file_path, "wb") as f:
@@ -1249,6 +2167,26 @@ class AeroMAPSProcess(object):
                 data[key] = pd.Series([0.0])  # initialize to future interpolation type.
         return data
 
+    def _get_model_instance(self, model_cls):
+        """Return the first selected model instance of ``model_cls`` (or None).
+
+        Searches the nested ``self.models`` standards/customs structure (same shape
+        ``check_instance_in_dict`` walks). Used to expose a named handle to a model that
+        is selected via ``models.standards`` rather than constructed here.
+        """
+
+        def search(d):
+            for value in d.values():
+                if isinstance(value, model_cls):
+                    return value
+                if isinstance(value, dict):
+                    found = search(value)
+                    if found is not None:
+                        return found
+            return None
+
+        return search(self.models)
+
     def _initialize_disciplines(self):
         """Wrap models as GEMSEO disciplines and configure coupling.
 
@@ -1263,28 +2201,45 @@ class AeroMAPSProcess(object):
         # Fleet model is enabled only if models.fleet key exists in user config and is a dict
         fleet_config = self._get_user_config_value("models", "fleet", default=None)
         use_fleet_model = isinstance(fleet_config, dict)
-        
-        if use_fleet_model:
 
+        if use_fleet_model:
             aircraft_inventory_path = self._resolve_config_path(
-                "models", "fleet", "aircraft_inventory_model_data_file",
-                default_filename="default_fleet/aircraft_inventory.yaml"
+                "models",
+                "fleet",
+                "aircraft_inventory_model_data_file",
+                default_filename="default_fleet/aircraft_inventory.yaml",
             )
 
             fleet_config_path = self._resolve_config_path(
-                "models", "fleet", "fleet_model_data_file",
-                default_filename="default_fleet/fleet.yaml"
+                "models",
+                "fleet",
+                "fleet_model_data_file",
+                default_filename="default_fleet/fleet.yaml",
             )
             self.fleet = Fleet(
                 parameters=self.parameters,
                 aircraft_inventory_path=aircraft_inventory_path,
                 fleet_config_path=fleet_config_path,
+                markets=self.markets,
             )
-            self.fleet_model = FleetModel(fleet=self.fleet)
+            self.fleet_model = FleetModel(fleet=self.fleet, markets=self.markets)
             self.fleet_model.parameters = self.parameters
             self.fleet_model._initialize_df()
         else:
             self.fleet = None
+
+        # Push fleet efficiency model: mirror self.fleet_model above — expose a named
+        # handle and resolve+inject its input files. The instance lives in the selected
+        # models_efficiency_push standard; it is None when that standard is not used.
+        # Each fleet_push file resolves like any AeroMAPS data file (user override / the
+        # ``default`` keyword / package default config). Injected before custom_setup()
+        # (run inside check_instance_in_dict) reads it.
+        self.push_fleet_model = self._get_model_instance(PassengerAircraftEfficiencyFleetPush)
+        if self.push_fleet_model is not None:
+            self.push_fleet_model.input_files = {
+                fkey: str(self._resolve_config_path("models", "fleet_push", fkey))
+                for fkey in PUSH_FLEET_INPUT_FILE_KEYS
+            }
 
         def check_instance_in_dict(d):
             # todo rename that function as it is now clearly much more than just checking instance in dict... ;)
@@ -1296,24 +2251,52 @@ class AeroMAPSProcess(object):
                     # TODO: check how to avoid providing all parameters
                     model.parameters = self.parameters
                     model._initialize_df()
-                    if hasattr(model, "pathways_manager") and hasattr(model, "custom_setup"):
+                    needs_custom_setup = False
+                    if hasattr(model, "markets") and hasattr(model, "custom_setup"):
+                        model.markets = self.markets
+                        needs_custom_setup = True
+                    if (
+                        hasattr(model, "pathways_manager")
+                        and hasattr(model, "custom_setup")
+                        and self.pathways_manager is not None
+                    ):
                         # TODO harmonise the way to pass the pathways manager with generic models
+                        # self.pathways_manager is only set when models.energy is present in config;
+                        # _initialize_generic_energy() returns early otherwise.
+                        if not hasattr(self, "pathways_manager"):
+                            raise RuntimeError(
+                                f"Model '{model.name}' requires a pathways_manager but "
+                                "generic energy has not been initialized. "
+                                "Add 'models.energy' to your configuration."
+                            )
                         model.pathways_manager = self.pathways_manager
-                        model.custom_setup()
+                        needs_custom_setup = True
                     if hasattr(self, "fleet_model"):
                         model.fleet_model = self.fleet_model
+                        # Allow custom models to rebuild their I/O grammar once
+                        # fleet_model is injected (e.g. FleetEvolution 3.C).
+                        if hasattr(model, "custom_setup"):
+                            needs_custom_setup = True
+                    if needs_custom_setup:
+                        model.custom_setup()
                     if hasattr(model, "climate_historical_data"):
+                        if not hasattr(self, "climate_historical_data"):
+                            raise RuntimeError(
+                                f"Model '{model.name}' requires climate_historical_data but "
+                                "climate data has not been initialized."
+                            )
                         model.climate_historical_data = self.climate_historical_data
-                    if hasattr(model, "compute"):
-                        if model.model_type == "custom":
-                            model = AeroMAPSCustomModelWrapper(model=model)
-                        else:
-                            model = AeroMAPSAutoModelWrapper(model=model)
-                        self.disciplines.append(model)
+                    if getattr(model, "model_type") == "custom":
+                        model = AeroMAPSCustomModelWrapper(model=model)
                     else:
-                        print(model.name)
+                        model = AeroMAPSAutoModelWrapper(model=model)
+                    self.disciplines.append(model)
+
                 else:
-                    print(f"{key} is not an instance of AeroMAPSModel")
+                    raise TypeError(
+                        f"Entry '{key}' in the models dict is not an AeroMAPSModel instance "
+                        f"(got {type(value).__name__}). Only AeroMAPSModel subclasses are allowed."
+                    )
 
         check_instance_in_dict(self.models)
 
@@ -1325,6 +2308,7 @@ class AeroMAPSProcess(object):
         dictionary.
         """
         # Years
+        self._sized_year_bounds = self._year_bounds()
         self.data["years"] = {}
         self.data["years"]["full_years"] = list(
             range(self.parameters.historic_start_year, self.parameters.end_year + 1)
@@ -1348,6 +2332,23 @@ class AeroMAPSProcess(object):
             range(self.parameters.prospection_start_year - 1, self.parameters.end_year + 1)
         )
 
+    def _check_renamed_inputs(self):
+        """Raise a clear error if a user config carries a renamed ``_2019`` key.
+
+        See ``RENAMED_INPUTS`` / ``RENAMED_INPUT_SUFFIXES``. Scans the applied
+        parameter names (every user surface funnels into ``self.parameters``);
+        no internal code emits these old patterns, so this is rename-breakage
+        detection only, never a general typo validator.
+        """
+        for key in list(self.parameters.__dict__):
+            new_name = _renamed_input_replacement(key)
+            if new_name is not None:
+                raise ValueError(
+                    f"input '{key}' was renamed to '{new_name}' "
+                    "(prospection_start_year is now flexible). "
+                    "Update your config — no backward-compat alias is provided."
+                )
+
     def _initialize_inputs(self, use_defaults=True):
         """Initialize model parameters from JSON and vector inputs.
 
@@ -1364,9 +2365,7 @@ class AeroMAPSProcess(object):
         self.parameters = Parameters()
 
         # First use main parameters.json as default values (always from resources/data)
-        default_params_path = Path(
-            os.path.join(DEFAULT_RESOURCES_DATA_DIR, "parameters.json")
-        )
+        default_params_path = Path(os.path.join(DEFAULT_RESOURCES_DATA_DIR, "parameters.json"))
         if use_defaults:
             self.parameters.read_json(file_name=str(default_params_path))
 
@@ -1380,14 +2379,27 @@ class AeroMAPSProcess(object):
                 merged_data = {}
                 for json_file in json_inputs_config:
                     file_path = os.path.join(self._config_base_dir, json_file)
-                    with open(file_path, "r") as f:
-                        data = load(f)
-                        for key, value in data.items():
-                            if key in merged_data:
-                                print(
-                                    f"Warning: '{key}' was given twice, only the last value was kept."
-                                )
-                            merged_data[key] = value
+                    try:
+                        with open(file_path, "r") as f:
+                            data = load(f)
+                    except FileNotFoundError:
+                        raise FileNotFoundError(
+                            f"Input JSON file not found: '{file_path}' "
+                            f"(referenced in configuration under 'data.inputs.json_inputs_file')"
+                        )
+                    except json.JSONDecodeError as e:
+                        raise json.JSONDecodeError(
+                            f"Invalid JSON in '{file_path}': {e.msg}", e.doc, e.pos
+                        ) from e
+                    for key, value in data.items():
+                        if key in merged_data:
+                            logging.warning(
+                                "Parameter '%s' is defined in multiple input JSON files; "
+                                "the value from file '%s' will override the previous one.",
+                                key,
+                                json_file,
+                            )
+                        merged_data[key] = value
                 self.parameters.read_json_direct(merged_data)
             # If the alternative file is a single json file
             else:
@@ -1404,27 +2416,28 @@ class AeroMAPSProcess(object):
                 value = value.reindex(new_index, fill_value=np.nan)
                 setattr(self.parameters, key, value)
 
-        self._initialize_vector_inputs()
-        # TODO clarify the role of _initialize_vector_inputs vs read_json_direct @Scott?
-        # Format input vectors
+        # Pad and index the *_init numpy arrays (rpk_init, ask_init, etc.) that come
+        # from parameters.json as plain lists. Must run here, before _initialize_markets()
+        # and _initialize_vector_inputs(), because those two only push scalars or use
+        # .update() to fill in the historical slice of already-formatted Series.
         self._format_input_vectors()
 
     def _initialize_vector_inputs(self):
         """Load and register vector input time series from a JSON file.
 
         This method reads the vector inputs JSON file, converts each
-        key into a pandas Series indexed by years, and attaches them as 
+        key into a pandas Series indexed by years, and attaches them as
         attributes to the parameters object.
-        
+
         The JSON file should contain a dictionary with:
         - "other_float_data": scalar values (stored as-is)
         - "other_vector_data": vector inputs indexed by years
         - "climate_data": handled separately by _initialize_climate_historical_data
-        
+
         Example JSON format:
         {
             "other_float_data": {
-                "short_range_energy_share_2019": 10.5,
+                "short_range_energy_share_last_historical_year": 10.5,
                 ...
             },
             "other_vector_data": {
@@ -1440,35 +2453,49 @@ class AeroMAPSProcess(object):
         }
         """
         vector_inputs_data_file_path = self._resolve_config_path(
-            "data", "inputs", "partitioning_data_file",
-            default_filename="partitioning_data.json"
+            "data", "inputs", "partitioning_data_file", default_filename="partitioning_data.json"
         )
-        
+
         if vector_inputs_data_file_path is None:
             return
 
         # Read JSON file (utf-8-sig handles BOM if present)
         with open(vector_inputs_data_file_path, "r", encoding="utf-8-sig") as f:
             vector_inputs_data = load(f)
-        
+
         # Store climate_data section for later use by _initialize_climate_historical_data
         if "climate_data" in vector_inputs_data:
             self._partitioned_climate_data = vector_inputs_data.pop("climate_data")
-        
+
         # Process other_float_data section (scalar inputs)
         if "other_float_data" in vector_inputs_data:
             other_float_data = vector_inputs_data.pop("other_float_data")
             for param_name, value in other_float_data.items():
                 setattr(self.parameters, param_name, value)
-        
+
         # Process other_vector_data section (vector inputs with years index)
         if "other_vector_data" in vector_inputs_data:
             other_vector_data = vector_inputs_data.pop("other_vector_data")
             years_index = other_vector_data.pop("years", None)
-            
+
             for param_name, value in other_vector_data.items():
                 if isinstance(value, list) and years_index is not None:
-                    setattr(self.parameters, param_name, pd.Series(value, index=years_index))
+                    if len(value) != len(years_index):
+                        raise ValueError(
+                            f"Vector input '{param_name}' has {len(value)} values but its "
+                            f"'years' index has {len(years_index)} entries. "
+                            f"The value list and the declared 'years' array must be the "
+                            f"same length."
+                        )
+                    new_series = pd.Series(value, index=years_index)
+                    existing = getattr(self.parameters, param_name, None)
+                    if isinstance(existing, pd.Series):
+                        # The Series was already padded to end_year by _format_input_vectors().
+                        # Only overwrite the historical slice; future NaN padding is preserved.
+                        existing.update(new_series)
+                        setattr(self.parameters, param_name, existing)
+                    else:
+                        setattr(self.parameters, param_name, new_series)
                 else:
                     setattr(self.parameters, param_name, value)
 
@@ -1478,32 +2505,49 @@ class AeroMAPSProcess(object):
         This method reads the configured climate data from either:
         - A "climate_data" section in the partitioning JSON file (if available)
         - A CSV file specified by partitioning_climate_data_file config key
-        
+
         The data is stored as a NumPy array for climate-related models.
         """
         # Check if climate data was loaded from the partitioning JSON file
-        if hasattr(self, "_partitioned_climate_data") and self._partitioned_climate_data is not None:
+        if (
+            hasattr(self, "_partitioned_climate_data")
+            and self._partitioned_climate_data is not None
+        ):
             climate_data = self._partitioned_climate_data
-            self.climate_historical_data = np.column_stack([
-                climate_data["years"],
-                climate_data["co2_emissions"],
-                climate_data["nox_emissions"],
-                climate_data["h2o_emissions"],
-                climate_data["soot_emissions"],
-                climate_data["sulfur_emissions"],
-                climate_data["distance"],
-            ])
+            self.climate_historical_data = np.column_stack(
+                [
+                    climate_data["years"],
+                    climate_data["co2_emissions"],
+                    climate_data["nox_emissions"],
+                    climate_data["h2o_emissions"],
+                    climate_data["soot_emissions"],
+                    climate_data["sulfur_emissions"],
+                    climate_data["distance"],
+                ]
+            )
             return
-        
+
         # Fallback to CSV file
         climate_historical_data_file_path = self._resolve_config_path(
-            "data", "inputs", "partitioning_climate_data_file",
-            default_filename="../climate_data/temperature_historical_dataset.csv"
+            "data",
+            "inputs",
+            "partitioning_climate_data_file",
+            default_filename="../climate_data/temperature_historical_dataset.csv",
         )
 
-        historical_dataset_df = pd.read_csv(
-            climate_historical_data_file_path, delimiter=";", header=None
-        )
+        try:
+            historical_dataset_df = pd.read_csv(
+                climate_historical_data_file_path, delimiter=";", header=None
+            )
+        except FileNotFoundError:
+            raise FileNotFoundError(
+                f"Climate historical data file not found: '{climate_historical_data_file_path}'"
+            )
+        except Exception as e:
+            raise ValueError(
+                f"Failed to parse climate historical data file "
+                f"'{climate_historical_data_file_path}': {e}"
+            ) from e
         self.climate_historical_data = historical_dataset_df.values
 
     def _initialize_gemseo_settings(self):
@@ -1545,6 +2589,8 @@ class AeroMAPSProcess(object):
                 "freight_init",
                 "energy_consumption_init",
                 "total_aircraft_distance_init",
+                "gdp_per_capita_init",
+                "population_init",
             ]
             if field_name in list_init:
                 new_size = self.parameters.end_year - self.parameters.historic_start_year + 1
@@ -1558,6 +2604,7 @@ class AeroMAPSProcess(object):
                 new_value = pd.Series(new_value, index=new_index)
                 setattr(self.parameters, field_name, new_value)
             elif not isinstance(field_value, (float, int, list, str)):
+                print(field_name, field_value, type(field_value))
                 if (
                     field_value.size
                     == self.parameters.end_year - self.parameters.climate_historic_start_year + 1
@@ -1575,7 +2622,14 @@ class AeroMAPSProcess(object):
                     new_value = pd.Series(field_value, index=index)
                     setattr(self.parameters, field_name, new_value)
                 else:
-                    print(f"Field {field_name} has an unexpected size {field_value.size}")
+                    logging.warning(
+                        "Field '%s' has an unexpected size %d (expected %d or %d); "
+                        "cannot reformat it to a time-indexed Series.",
+                        field_name,
+                        field_value.size,
+                        self.parameters.end_year - self.parameters.climate_historic_start_year + 1,
+                        self.parameters.end_year - self.parameters.historic_start_year + 1,
+                    )
 
     def _update_variables(self):
         """Refresh data, DataFrames, and JSON cache from model results.
@@ -1627,7 +2681,7 @@ class AeroMAPSProcess(object):
                             new_values.append(val)
                     self.data["vector_inputs"][name] = new_values
             except AttributeError:
-                pass
+                logging.debug("Input '%s' not found in process parameters; skipping.", name)
 
         # Outputs
         if self.data["vector_outputs"].columns.size == 0:
@@ -1820,10 +2874,21 @@ class AeroMAPSProcess(object):
         """
         if file_name is None:
             file_name = self._resolve_config_path(
-                "data", "inputs", "csv_data_information_file",
-                default_filename="data_information.csv"
+                "data",
+                "inputs",
+                "csv_data_information_file",
+                default_filename="data_information.csv",
             )
-        df = pd.read_csv(file_name, encoding="utf-8", sep=";")
+        if file_name is None:
+            raise ValueError(
+                "Cannot resolve data information CSV file path. Check your configuration."
+            )
+        try:
+            df = pd.read_csv(file_name, encoding="utf-8", sep=";")
+        except FileNotFoundError:
+            raise FileNotFoundError(f"Data information file not found: '{file_name}'")
+        except Exception as e:
+            raise ValueError(f"Failed to parse data information file '{file_name}': {e}") from e
 
         var_infos_df = pd.DataFrame()
         for data_type, variables in self.data.items():
