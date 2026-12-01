@@ -11,17 +11,21 @@ import xarray as xr
 
 try:
     import lca_algebraic as agb
-    from lca_modeller.io.configuration import LCAProblemConfigurator
-    import brightway2 as bw
+    from lca_algebraic.cache import ExprCache, LCIACache
+    from lca_modeller.io.configuration import DEFAULT_DESC_LCIA, LCAProblemConfigurator
+    import bw2data as bd
 except ImportError as e:
     raise ImportError(
         "Required libraries for Custom Life Cycle Assessment module are not installed. "
-        "Please run 'pip install --upgrade aeromaps[lca]' to install them."
+        "Use Python 3.11 and run 'pip install --upgrade aeromaps[lca]'."
     ) from e
 
 # AeroMAPS imports
 from aeromaps.models.base import AeroMAPSModel, aeromaps_interpolation_function
 from aeromaps.models.impacts.life_cycle_assessment.utils.functions import (
+    ALGEBRAIC_TOTAL_AXIS,
+    OTHER_AXIS,
+    algebraic_axis_contributions,
     tuple_to_varname,
     is_not_nan,
     compute_param_length
@@ -99,6 +103,19 @@ class LifeCycleAssessmentCustom(AeroMAPSModel):
 
         print("===== LCA Custom Model Initialization =====")
         _, model, methods = LCAProblemConfigurator(configuration_file).generate()
+        # LCA-Modeller reloads custom factors under the same Brightway method names.
+        # lca-algebraic tracks inventory revisions, so those names can still refer to old scores.
+        custom_methods = {
+            method for method in methods if bd.methods[method].get("description") == DEFAULT_DESC_LCIA
+        }
+        if custom_methods:
+            for database in bd.databases:
+                with LCIACache(database) as cache:
+                    for key in [key for key in cache.data if key[1] in custom_methods]:
+                        del cache.data[key]
+            with ExprCache(model.key[0]) as cache:
+                for key in [key for key in cache.data if len(key) >= 4 and key[2] in custom_methods]:
+                    del cache.data[key]
         self.model = model
         self.methods = methods
         self.axis = split_by
@@ -130,9 +147,11 @@ class LifeCycleAssessmentCustom(AeroMAPSModel):
         print("===========================================")
 
         # --- Add LCA impact categories the outputs to the AeroMAPSModel ---
-        self.axis_keys = getattr(self.lambdas[0], "axis_keys", None)
+        self.axis_keys = []
+        if self.axis is not None:
+            phases = {key for lambd in self.lambdas for key in lambd.axis_keys}
+            self.axis_keys = sorted(phases - {ALGEBRAIC_TOTAL_AXIS}) + [OTHER_AXIS]
         if self.axis_keys:
-            self.axis_keys = list(self.axis_keys)
             for method in self.methods:
                 for phase in self.axis_keys:
                     method_with_axis = method + (phase,)
@@ -163,8 +182,11 @@ class LifeCycleAssessmentCustom(AeroMAPSModel):
         res = self._multi_lca_algebraic_raw(**params_dict)
 
         # --- Store xarray to enable user to access data after process calculation ---
-        res["params"] = params_dict.get(KEY_YEAR, self.years)  # replace param index by actual years
         res = res.rename({"params": KEY_YEAR})  # rename 'params' dimension to 'year'
+        if res.sizes[KEY_YEAR] == 1:
+            res = res.isel(year=0, drop=True).expand_dims({KEY_YEAR: self.years}, axis=-1)
+        else:
+            res = res.assign_coords(year=self.years)
         self.xarray_lca = res
 
         # --- Convert xarray to pd.Series to enable connection with other models ---
@@ -344,10 +366,12 @@ class LifeCycleAssessmentCustom(AeroMAPSModel):
                 for imethod, lambd_with_params in enumerate(lambdas):
                     value = lambd_with_params.compute(**params).value
                     if isinstance(value, dict):
-                        # axis values
-                        # value = list(float(value[axis]) if axis in value else 0.0 for axis in lambd_with_params.axis_keys)
-                        for iaxis, ax in enumerate(axis_keys):
-                            out[imodel, imethod, iaxis, :] = np.float_(value[ax])
+                        if axis_keys:
+                            contributions = algebraic_axis_contributions(value)
+                            for iaxis, ax in enumerate(axis_keys):
+                                out[imodel, imethod, iaxis, :] = contributions.get(ax, 0.0)
+                        else:
+                            out[imodel, imethod, :] = value[ALGEBRAIC_TOTAL_AXIS]
                     else:
                         out[imodel, imethod, :] = value
         if axis_keys:
@@ -375,7 +399,7 @@ class LifeCycleAssessmentCustom(AeroMAPSModel):
         # Add units in metadata
         units_attr = res.coords["impacts"].attrs.get("units", {})
         for imethod, method in enumerate(methods):
-            units_attr[method] = unit = bw.Method(method).metadata.get("unit", None)
+            units_attr[method] = bd.Method(method).metadata.get("unit")
         res.coords["impacts"].attrs["units"] = units_attr
 
         return res
@@ -425,26 +449,11 @@ class LifeCycleAssessmentCustom(AeroMAPSModel):
 
             # Shapes the output / index according to the axis or multi param entry
             if self.axis:
-                df[self.axis] = self.axis_keys
-                df = df.set_index(self.axis)
-                df.index.set_names([self.axis])
-
-                # Filter out line with zero output
-                df = df.loc[
-                    df.apply(
-                        lambda row: not (row.name is None and row.values[0] == 0.0),
-                        axis=1,
-                    )
-                ]
-
-                # Rename "None" to others
-                df = df.rename(index={None: "_other_"})
-
-                # Sort index
-                df.sort_index(inplace=True)
-
-                # Add "total" line
-                df.loc["*sum*"] = df.sum(numeric_only=True)
+                df = df.set_axis(self.lambdas[0].axis_keys).rename_axis(self.axis)
+                total = df.loc[ALGEBRAIC_TOTAL_AXIS]
+                df = df.drop(ALGEBRAIC_TOTAL_AXIS).reindex(self.axis_keys, fill_value=0.0)
+                df.loc[OTHER_AXIS] = total - df.sum()
+                df.loc["*sum*"] = total
 
             elif len(list_params) > 0:
                 for k, vals in list_params.items():

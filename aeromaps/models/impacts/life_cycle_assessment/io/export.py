@@ -3,24 +3,28 @@ This module enables to compile an LCA algebraic model into a serializable Model 
 
 Credits: lca_algebraic-web-app from Raphael Jolivet (Mines ParisTech).
 https://git.sophia.minesparis.psl.eu/oie/lca_algebraic-web-app/
-This version was slightly adapted for compatibility with versions 1.2.x of lca_algebraic.
 """
 
 from typing import Dict
+from sympy import sympify
 
 try:
-    from lca_algebraic import AxisDict, ParamDef
-    from lca_algebraic.lca import _preMultiLCAAlgebric
+    from lca_algebraic import ParamDef
+    from lca_algebraic.lca import IMPACTS_SYMBOL, _preMultiLCAAlgebric
     from lca_algebraic.params import _param_registry
     from lca_algebraic.stats import _round_expr
-    import brightway2 as bw
+    import bw2data as bd
 except ImportError as e:
     raise ImportError(
         "Required libraries for Custom Life Cycle Assessment module are not installed. "
-        "Please run 'pip install --upgrade aeromaps[lca]' to install them."
+        "Use Python 3.11 and run 'pip install --upgrade aeromaps[lca]'."
     ) from e
 from aeromaps.models.impacts.life_cycle_assessment.io.common import FunctionalUnit, Lambda, Impact, Model, Param, is_expr, ParamType
 from aeromaps.models.impacts.life_cycle_assessment.io.common import FUNCTIONAL_UNIT_KEY, TOTAL_AXIS_KEY
+from aeromaps.models.impacts.life_cycle_assessment.utils.functions import (
+    ALGEBRAIC_TOTAL_AXIS,
+    algebraic_axis_contributions,
+)
 
 
 def round_expr(exp_or_dict, num_digits):
@@ -82,17 +86,21 @@ def export_lca(
         if axis is None:
             axis = TOTAL_AXIS_KEY
 
-        # Simplify
-        for lambd, method_name in zip(lambdas, methods_dict.keys()):
-
-            if isinstance(lambd.expr, AxisDict):
-                lambd.expr = lambd.expr._dict
-            lambd.expr = round_expr(lambd.expr, num_digits=num_digits)
-
-        # Save
-        impacts_by_axis[axis] = {
-            method: Lambda(lambd.expr, all_params)
-            for method, lambd in zip(methods_dict.keys(), lambdas)}
+        # Store phase contributions in the format expected by the default LCA model.
+        expressions = {}
+        for method, lambd in zip(methods_dict, lambdas):
+            # Replace the indexed background impacts with their LCIA scores before export.
+            impacts = {IMPACTS_SYMBOL[i]: sympify(score) for i, score in enumerate(lambd.impacts)}
+            specialized = {
+                key: sympify(expression).xreplace(impacts) for key, expression in lambd.expr.items()
+            }
+            expr = (
+                specialized[ALGEBRAIC_TOTAL_AXIS]
+                if axis == TOTAL_AXIS_KEY
+                else algebraic_axis_contributions(specialized)
+            )
+            expressions[method] = Lambda(round_expr(expr, num_digits), all_params)
+        impacts_by_axis[axis] = expressions
 
     # Dict of functional units
     functional_units = {
@@ -104,7 +112,7 @@ def export_lca(
     # Build list of impacts
     impacts = {key: Impact(
         name=str(method),
-        unit=bw.Method(method).metadata.get("unit", "")
+        unit=bd.Method(method).metadata.get("unit", "")
     ) for key, method in methods_dict.items()}
 
     return Model(

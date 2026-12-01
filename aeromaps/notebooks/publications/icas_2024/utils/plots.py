@@ -1,4 +1,4 @@
-import brightway2 as bw
+import bw2data as bw
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mtick
 import seaborn as sns

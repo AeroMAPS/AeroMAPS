@@ -209,6 +209,7 @@ def plot_stacked_evolution_pb_subplots(xarray_data, scaling_factors=None, label_
         "hydrogen_production": (palette[6], ""),
         "CO2 from combustion": (palette[7], ""),
         "Non-CO2 from combustion": ("0.8", "//"),
+        "Others": ("k", ""),
     }
 
     fig, axes = plt.subplots(

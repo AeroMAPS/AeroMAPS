@@ -60,8 +60,7 @@ dependencies = [
 
 [project.optional-dependencies]
 lca = [
-    "lca-modeller ; python_full_version >= '3.10' and python_full_version < '3.12'",
-    "premise==2.3.4 ; python_full_version >= '3.10' and python_full_version < '3.12'",
+    "lca-modeller==0.1.7b0 ; python_version >= '3.11'",
 ]
 
 [project.urls]
@@ -100,6 +99,16 @@ default-groups = "all"
 cache-keys = [
     { file = "pyproject.toml" },
     { git = { commit = true, tags = true } },
+]
+
+# Keep wheels available for the LCA dependencies on both macOS architectures.
+required-environments = [
+    "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+constraint-dependencies = [
+    "numba<0.63; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
 ]
 
 

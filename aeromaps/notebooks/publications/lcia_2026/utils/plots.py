@@ -44,7 +44,7 @@ def prepare_non_nox(da):
     """Create non_NOx pollutant from fuel_burn_air_quality - NOx"""
 
     targets = ["pm25: human health", "o3: human health"]
-    mask = [imp[2] in targets for imp in da.impacts.values]
+    mask = [imp[-1] in targets for imp in da.impacts.values]
 
     non_nox = (
         da.loc[dict(axis="fuel_burn_air_quality", impacts=mask)]
@@ -107,7 +107,7 @@ def plot_stacked_evolution_subplots(xarray_data, start_year: int = 2019, end_yea
         "climate change: human health",
     ]
 
-    sum_mask = [imp[2] in sum_targets for imp in da.impacts.values]
+    sum_mask = [imp[-1] in sum_targets for imp in da.impacts.values]
 
     summed = da.sel(impacts=sum_mask).groupby("axis").sum("impacts")
 
@@ -213,7 +213,7 @@ def plot_stacked_evolution_subplots(xarray_data, start_year: int = 2019, end_yea
         stacks = stacks_pos + stacks_neg
 
         # ---- Format title
-        name = method[0] + " " + method[2]
+        name = method[-3] + " " + method[-1]
         #name = name.replace("total", "")
         name = name.split("- ")[0]
         name = name.replace(":", "\n")
@@ -321,7 +321,7 @@ def stacked_cascade_impacts(
     da_year = da.sel(year=year)
 
     df = da_year.to_dataframe().reset_index()
-    df = df[df["impacts"].apply(lambda x: lcia_method in x[0] and x[2] in targets)]
+    df = df[df["impacts"].apply(lambda x: lcia_method in x[-3] and x[-1] in targets)]
 
     df_pivot = df.pivot_table(
         values="lca",
@@ -335,7 +335,7 @@ def stacked_cascade_impacts(
     priority = ["climate change", "pm25", "particulate matter", "o3", "ozone", "photochemical oxidant"]
     ordered = []
     for p in priority:
-        ordered.extend([x for x in impacts if p.lower() in x[2].lower()])
+        ordered.extend([x for x in impacts if p.lower() in x[-1].lower() and x not in ordered])
     ordered.extend([x for x in impacts if x not in ordered])
     impacts = ordered
 
@@ -405,12 +405,12 @@ def stacked_cascade_impacts(
 
         cumulative = max(pos_bottom, neg_bottom)# + impact_total #new_level
         
-    if i < 2:  # special case for IWP where only CC and PM exist (not O3)
-        i+=1
+    # Keep the panels aligned when a method has fewer than three impacts.
+    for i in range(len(impacts), 3):
         ax.bar(i, 0.0, width=bar_width)
 
     labels = [
-        imp[2]
+        imp[-1]
         .replace(": human health","")
         .replace("pm25","PM$_{2.5}$")
         .replace("o3","O$_3$")
@@ -424,11 +424,8 @@ def stacked_cascade_impacts(
     ymin, ymax = ax.get_ylim()
     ax.set_ylim(ymin, ymax * 1.03)
 
-    if len(impacts) < 3:
-        labels.append("")
-    #ax.set_xticks(range(len(impacts)))
-    ax.set_xticks([0,1,2])
-    ax.set_xticklabels(labels)
+    labels.extend([""] * (3 - len(labels)))
+    ax.set_xticks(range(len(labels)), labels)
 
     ax.axhline(0, color="black", linewidth=0.8)
 
