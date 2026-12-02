@@ -22,3 +22,15 @@ def test_model_is_loaded_from_default_file():
     config = ClimateModelConfiguration(climate_model_data_file="climate_model_ipcc.yaml")
 
     assert config.climate_model == "IPCC"
+
+
+def test_settings_overwrite():
+    """Test that when overwriting a field in the setting, deeply merges with the rest of the settings."""
+
+    config = ClimateModelConfiguration(
+        climate_model="IPCC", **{"species_settings": {"Contrails": {"sensitivity_rf": 1000.0}}}
+    )
+
+    assert config.climate_model == "IPCC"
+    assert config.species_settings["Contrails"].sensitivity_rf == 1000.0
+    assert config.species_settings["Contrails"].ratio_erf_rf == 0.42
