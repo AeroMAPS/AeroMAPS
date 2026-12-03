@@ -1878,10 +1878,6 @@ class AeroMAPSProcess:
                     configuration_file=lca_model_file_path,
                     split_by=self.config.models.life_cycle_assessment.split_by or None,
                 )
-            else:
-                raise ValueError(
-                    "LCA model file must be either a .json (default LCA model) or .yaml/.yml (custom LCA model) file."
-                )
 
             # Update the models dictionary
             self.models.update({"life_cycle_assessment": lca_instance})
