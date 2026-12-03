@@ -6,6 +6,9 @@ from typing import Any
 from aeromaps.models.impacts.climate.model_configuration.model_configuration import (
     ClimateModelConfiguration,
 )
+from aeromaps.models.impacts.life_cycle_assessment.model_configuration.model_configuration import (
+    LifeCycleAssessmentModelConfiguration,
+)
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 from pathlib import Path
 
@@ -144,19 +147,6 @@ class OffsetsModelConfiguration(BaseProcessConfiguration):
 
     offsets_model_data_file: Path | str | None = "./default_offsets/offsets_data.yaml"
     """The the offsets model data file path of the process, either relative or absolute."""
-
-
-class LifeCycleAssessmentModelConfiguration(BaseProcessConfiguration):
-    """Life cycle assessment model configuration."""
-
-    lca_model_data_file: Path | str | None = "./default_lca/default_lca_model.json"
-    """The the life cycle assessment model data file path of the process, either relative or absolute."""
-
-    split_by: str | None = "phase"
-    """Optional grouping of results. Axis to split the life cycle assessment results by."""
-
-    methods: list[str] | None = None
-    """Optional impact assessment methods."""
 
 
 class ProcessModelsConfiguration(BaseModelConfiguration):
