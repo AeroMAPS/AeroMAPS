@@ -21,7 +21,7 @@ KEY_YEAR = "year"
 class BaseLifeCycleAssessmentModel(AeroMAPSModel):
     """Base class for the Life cycle assessment (LCA) model classes."""
 
-    DEFAULT_AXIS: str | None = None
+    DEFAULT_AXIS: str | None
     """The default axis key."""
 
     model_key: str
