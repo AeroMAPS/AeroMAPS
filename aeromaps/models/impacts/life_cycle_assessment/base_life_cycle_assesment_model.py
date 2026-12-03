@@ -30,7 +30,7 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
     def __init__(
         self,
         name: str = "life_cycle_assessment",
-        configuration_file: str = None,
+        model_file: str = None,
         split_by: str = None,
         *args,
         **kwargs,
@@ -42,7 +42,7 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
             **kwargs,
         )
 
-        self.model, self.methods = self._load_model_and_methods(configuration_file)
+        self.model, self.methods = self._load_model_and_methods(model_file)
         self.axis = split_by or self.DEFAULT_AXIS
         self.axis_keys = self._get_axis_keys()
 
