@@ -19,7 +19,12 @@ KEY_YEAR = "year"
 
 
 class BaseLifeCycleAssessmentModel(AeroMAPSModel):
-    """Base class for the Life cycle assessment (LCA) model classes."""
+    """Base class for the Life cycle assessment (LCA) model classes.
+
+    To create a child class the user must define the :meth: `_load_models_and_methods`,
+    :meth:`_get_axis_keys`, :meth:`_load_parameters_names`, :meth:`_get_parameter_default_value`,
+    :attr:`model_key` and :attr:`DEFAULT_AXIS`.
+    """
 
     DEFAULT_AXIS: str | None
     """The default axis key."""
@@ -41,9 +46,8 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
             *args,
             **kwargs,
         )
-
-        self.model, self.methods = self._load_model_and_methods(model_file)
         self.axis = split_by or self.DEFAULT_AXIS
+        self.model, self.methods = self._load_model_and_methods(model_file)
         self.axis_keys = self._get_axis_keys()
 
         self.params_names = self._load_parameter_names()
@@ -289,7 +293,7 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
         """
 
     @abstractmethod
-    def _get_parameter_default_value(parameter_name: str):
+    def _get_parameter_default_value(self, parameter_name: str):
         """Get the default value of a parameter.
 
         Abstract method. The user must implement this method in their concrete classes.
