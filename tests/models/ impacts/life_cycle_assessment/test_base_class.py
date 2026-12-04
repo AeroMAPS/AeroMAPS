@@ -2,7 +2,7 @@
 
 import pytest
 
-from aeromaps.models.impacts.life_cycle_assessment.base_life_cycle_assesment_model import (
+from aeromaps.models.impacts.life_cycle_assessment.base_life_cycle_assessment_model import (
     BaseLifeCycleAssessmentModel,
 )
 
