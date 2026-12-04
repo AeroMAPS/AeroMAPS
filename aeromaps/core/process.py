@@ -1810,8 +1810,10 @@ class AeroMAPSProcess:
             )
 
             if climate_model_file_path and climate_model_file_path.exists():
-                read_data = read_yaml_file(str(climate_model_file_path))
-            self.config.models.climate = climate_config.model_copy(update=read_data)
+                self.config.models.climate = climate_config.rebuild_from_file(
+                    climate_model_file_path
+                )
+                climate_config = self.config.models.climate
 
         climate_model_data = climate_config.model_dump(exclude_none=True)
         self.models.update(

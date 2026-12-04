@@ -30,7 +30,7 @@ class ClimateModelConfiguration(BaseProcessConfiguration):
     instead the configuration field of the model.
     """
 
-    climate_model: Literal["FaIR", "GWP*", "IPCC", "LWE"] = "FaIR"
+    climate_model: Literal["FaIR", "GWP*", "IPCC", "LWE"] | None = "FaIR"
     """The name of the climate model to be used by the process.
     
     FaIR (default), available models: FaIR, GWP*, IPCC, LWE.
@@ -57,26 +57,16 @@ class ClimateModelConfiguration(BaseProcessConfiguration):
             return data
 
         data = data.copy()
-        climate_model = data.get("climate_model", "FaIR")
+        climate_model = data.get("climate_model", None)
         file_path = data.get("climate_model_data_file")
 
         if file_path is None:
-            default_file = cls._DEFAULT_CLIMATE_MODELS[climate_model]
-            default_data = read_yaml_file(str(default_file))
-            data = deep_merge(default_data, data)
-        elif file_path.lower() == "default":
-            default_file = cls._DEFAULT_CLIMATE_MODELS[cls.model_fields["climate_model"].default]
+            model = climate_model or "FaIR"
+            default_file = cls._DEFAULT_CLIMATE_MODELS[model]
             default_data = read_yaml_file(str(default_file))
             data = deep_merge(default_data, data)
         else:
-            path = Path(file_path)
-            file = path.name
-            for _, default_file in cls._DEFAULT_CLIMATE_MODELS.items():
-                default_data = (
-                    read_yaml_file(str(default_file)) if file == default_file.name else {}
-                )
-                data = deep_merge(default_data, data)
-
+            data["climate_model"] = climate_model
         return data
 
     # TODO: clean up
@@ -94,3 +84,15 @@ class ClimateModelConfiguration(BaseProcessConfiguration):
             validated[species_name] = settings_model.model_validate(settings)
 
         return validated
+
+    def rebuild_from_file(self, data_file_path: Path) -> ClimateModelConfiguration:
+        """Rebuild the data model using the model data file.
+
+        Args:
+            data_file_path: The resolved data file path.
+
+        Returns:
+            The validated model from the data file.
+        """
+        data = read_yaml_file(data_file_path) | {"climate_model_data_file": data_file_path}
+        return ClimateModelConfiguration.model_validate(data)
