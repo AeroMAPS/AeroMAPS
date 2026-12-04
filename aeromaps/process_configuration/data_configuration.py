@@ -7,9 +7,12 @@ from aeromaps.process_configuration.base_process_configuration import BaseProces
 class ProcessDataInputs(BaseProcessConfiguration):
     """The inputs configuration of the process."""
 
-    json_inputs_file: Path | str | None | list[str | Path] = "./parameters.json"
+    json_inputs_file: Path | str | None | list[str | Path] = None
     """The json inputs file path of the process, either relative or absolute. Contains
     the scenario parameters: scalars and year-indexed vectors.
+
+    The field is set to None by default, meaning it would use the default parameters in
+    `aeromaps.resources.data` . 
     """
 
     partitioning_data_file: Path | str | None = "./partitioning_inputs.json"

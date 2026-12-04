@@ -3,6 +3,7 @@ data:
     json_outputs_file: "./outputs.json"
 
 models:
+  climate: null
   energy:
     energy_carriers_model_data_file: default
     resources_model_data_file: default

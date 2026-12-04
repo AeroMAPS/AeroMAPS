@@ -506,19 +506,17 @@ class AeroMAPSProcess:
         #    Currently it is driven by what should be available for models and what writes paramaters last (e.g. partitionning after custom setups)
 
         # Initialize markets registry (must precede disciplines that consume it)
-        config = self.config
+        models = self.config.models
         self._initialize_markets()
-        climate_config_was_set = self._check_if_field_was_set("climate", config.models)
-        if climate_config_was_set:
+        if models.climate:
             self._initialize_climate_model()
-        self._initialize_lca_model()
-        if self._check_if_field_was_set("energy", config.models):
+        if models.life_cycle_assessment:
+            self._initialize_lca_model()
+        if models.energy:
             self._initialize_generic_energy()
-        operations_config_was_set = self._check_if_field_was_set("operations", config.models)
-        if operations_config_was_set:
+        if models.operations:
             self._initialize_operations()
-        offsets_config_was_set = self._check_if_field_was_set("offsets", config.models)
-        if offsets_config_was_set:
+        if models.offsets:
             self._initialize_offsets()
         self._initialize_vector_inputs()
 
@@ -1829,10 +1827,8 @@ class AeroMAPSProcess:
         - lca_model_data_file: str, path to the LCA model to use (either json for default LCA model, or yaml for custom LCA model)
         - split_by: optional, settings for splitting LCA results by e.g. 'phase'
 
-        Skipped if models.life_cycle_assessment key is not present in the user configuration.
+        Called only when models.life_cycle_assessment is not None, which is not the default.
         """
-        if not self._check_if_field_was_set("life_cycle_assessment", self.config.models):
-            return
         lca_config = self.config.models.life_cycle_assessment
 
         # Set up temporary file path for LCA model caching (for better performance within the same session)
@@ -1953,9 +1949,8 @@ class AeroMAPSProcess:
         list.
 
         """
-        use_fleet_model = self._check_if_field_was_set("fleet", self.config.models)
 
-        if use_fleet_model:
+        if self.config.models.fleet:
             aircraft_inventory_path = self._resolve_path_field(
                 self.config.models.fleet, "aircraft_inventory_model_data_file"
             )
@@ -2111,17 +2106,17 @@ class AeroMAPSProcess:
             applying configuration-specific overrides.
         """
         self.parameters = Parameters()
-
+        # TODO: Clean up the way default parameters are taken into account from the
+        # configuration. Either state them in the default config, and recover them from
+        # there or find another way.
         # First use main parameters.json as default values (always from resources/data)
         default_params_path = DEFAULT_RESOURCES_DATA_DIR / "parameters.json"
         if use_defaults:
             self.parameters.read_json(file_name=str(default_params_path))
 
         # Load additional parameters from user configuration if provided
-        json_inputs_file_was_set = self._check_if_field_was_set(
-            "json_inputs_file", self.config.data.inputs
-        )
-        if json_inputs_file_was_set:
+
+        if self.config.data.inputs.json_inputs_file:
             json_inputs_file = self.config.data.inputs.json_inputs_file
             # If the alternative file is a list of json files
             if isinstance(json_inputs_file, list):
@@ -2674,21 +2669,6 @@ class AeroMAPSProcess:
             return path
         else:
             return Path(base) / path
-
-    def _check_if_field_was_set(
-        self, field_name: str, configuration_model: BaseProcessConfiguration
-    ) -> bool:
-        """Check if the given configuration field was set by the user or not
-
-        Args:
-            field_name: The field name to check.
-            configuration_model: The configuration data model to be checked.
-
-        Returns:
-            Wether the field was set on the model or not.
-        """
-
-        return field_name in configuration_model.model_fields_set
 
     def _resolve_path_field(self, model: BaseProcessConfiguration, field: str) -> Path:
         """Resolve a path-valued config field, falling back to the packaged default.

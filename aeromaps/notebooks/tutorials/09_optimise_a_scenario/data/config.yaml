@@ -3,6 +3,7 @@ data:
     json_outputs_file: "./outputs.json"
 
 models:
+  climate: null
   markets:
     markets_data_file: default
 

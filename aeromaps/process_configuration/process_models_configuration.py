@@ -171,16 +171,21 @@ class ProcessModelsConfiguration(BaseModelConfiguration):
     climate: ClimateModelConfiguration | None = ClimateModelConfiguration()
     """The climate model configuration of the process."""
 
-    markets: MarketsModelConfiguration | None = MarketsModelConfiguration()
-    """The markets model configuration of the process."""
+    markets: MarketsModelConfiguration = MarketsModelConfiguration()
+    """The markets model configuration of the process.
+    The process always reads it, so it cannot be deactivated with null.
+    """
 
     fleet: FleetModelConfiguration | None = FleetModelConfiguration()
     """The fleet model configuration of the process.
     Only needed with a `bottom-up` efficiency bundle declared in the standards field.
     """
 
-    fleet_push: FleetPushModelConfiguration | None = FleetPushModelConfiguration()
-    """The fleet push model configuration of the process."""
+    fleet_push: FleetPushModelConfiguration = FleetPushModelConfiguration()
+    """The fleet push model configuration of the process.
+    Read whenever `models_efficiency_push` is in the standards field, so it cannot be
+    deactivated with null: remove that standard instead.
+    """
 
     energy: EnergyModelConfiguration | None = EnergyModelConfiguration()
     """The generic energy model configuration of the process."""
@@ -195,9 +200,11 @@ class ProcessModelsConfiguration(BaseModelConfiguration):
     price; replaces the simple offset models and the single offset price.
     """
 
-    life_cycle_assessment: LifeCycleAssessmentModelConfiguration | None = (
-        LifeCycleAssessmentModelConfiguration()
-    )
-    """The optional life cycle assessment model configuration of the process."""
+    life_cycle_assessment: LifeCycleAssessmentModelConfiguration | None = None
+    """The optional life cycle assessment model configuration of the process.
+    
+    This model is not active by default, to activate the field most be set containing
+    the corresponding life cycle assessment configuration.
+    """
 
     standards: list[str] = [model.value for model in StandardModels]
