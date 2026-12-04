@@ -22,8 +22,8 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
     """Base class for the Life cycle assessment (LCA) model classes.
 
     To create a child class the user must define the :meth: `_load_models_and_methods`,
-    :meth:`_get_axis_keys`, :meth:`_load_parameters_names`, :meth:`_get_parameter_default_value`,
-    :attr:`model_key` and :attr:`DEFAULT_AXIS`.
+    :meth:`_get_axis_keys`, :meth:`_load_parameters_names`, :meth:`_multi_lca_algebraic`,
+    :meth:`_get_parameter_default_value`, :attr:`model_key` and :attr:`DEFAULT_AXIS`.
     """
 
     DEFAULT_AXIS: str | None
@@ -103,7 +103,7 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
         params_dict = self._get_param_values(input_data)
 
         # --- Calculate impacts for all parameters at once ---
-        res = self._multi_lca_algebraic_raw(**params_dict)
+        res = self._multi_lca_algebraic(**params_dict)
 
         # --- Store xarray to enable user to access data after process calculation ---
         res["params"] = params_dict[KEY_YEAR]  # replace param index by actual years
@@ -152,7 +152,7 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
             has_reference_values = is_not_nan(reference_years) and is_not_nan(reference_values)
 
             if has_direct_value:
-                params_dict[name] = self._process_parameter_value(name, input_value)
+                params_dict[name] = self._process_parameter_input_value(name, input_value)
 
             # --- Parameter value not provided directly, try to interpolate from parameters.json ---
             elif has_reference_values:
@@ -261,6 +261,10 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
                 output_data[tuple_to_varname(method)] = value
 
         return output_data
+
+    @abstractmethod
+    def _multi_lca_algebraic(self, **params):
+        """Main parametric LCIA method."""
 
     @abstractmethod
     def _load_model_and_methods(self, configuration_file: str) -> tuple[Any, Any]:
