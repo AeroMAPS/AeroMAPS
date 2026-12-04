@@ -10,6 +10,7 @@ import xarray as xr
 
 from aeromaps.models.base import AeroMAPSModel, aeromaps_interpolation_function
 from aeromaps.models.impacts.life_cycle_assessment.utils.functions import (
+    compute_param_length,
     is_not_nan,
     tuple_to_varname,
 )
@@ -265,6 +266,43 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
     @abstractmethod
     def _multi_lca_algebraic(self, **params):
         """Main parametric LCIA method."""
+        axis_keys = self.axis_keys
+        methods = self.methods
+        models = {}  # TODO: defined by child class
+        out = np.empty()  # TODO: defined by child class
+        param_length = compute_param_length(params)
+
+        # TODO: add routine for filling up `out`
+
+        if axis_keys:
+            res = xr.DataArray(
+                out,
+                name="lca",
+                coords=[
+                    ("systems", np.fromiter((m.key for m in models.keys()), dtype="O")),
+                    ("impacts", np.fromiter(methods, dtype="O")),
+                    ("axis", np.fromiter(axis_keys, dtype="O")),
+                    ("params", list(range(param_length))),
+                ],
+            )
+        else:
+            res = xr.DataArray(
+                out,
+                name="lca",
+                coords=[
+                    ("systems", np.fromiter((m.key for m in models.keys()), dtype="O")),
+                    ("impacts", np.fromiter(methods, dtype="O")),
+                    ("params", list(range(param_length))),
+                ],
+            )
+        # TODO: block defined by the child class
+        # Add units in metadata
+        # units_attr = res.coords["impacts"].attrs.get("units", {})
+        # for imethod, method in enumerate(methods):
+        #     units_attr[method] = unit = bw.Method(method).metadata.get("unit", None)
+        # res.coords["impacts"].attrs["units"] = units_attr
+
+        return res
 
     @abstractmethod
     def _load_model_and_methods(self, configuration_file: str) -> tuple[Any, Any]:
