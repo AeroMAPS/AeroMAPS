@@ -1827,7 +1827,7 @@ class AeroMAPSProcess:
         - lca_model_data_file: str, path to the LCA model to use (either json for default LCA model, or yaml for custom LCA model)
         - split_by: optional, settings for splitting LCA results by e.g. 'phase'
 
-        Skipped if models.life_cycle_assessment key is not present in the user configuration.
+        Called only when models.life_cycle_assessment is not None, which is not the default.
         """
         lca_config = self.config.models.life_cycle_assessment
 
