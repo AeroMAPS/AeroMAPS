@@ -11,7 +11,7 @@ import logging
 import os
 from json import load, dump
 from pathlib import Path
-from typing import ClassVar, Type
+from typing import ClassVar, NamedTuple, Type
 import dill
 
 # Third-party imports
@@ -191,6 +191,19 @@ def _renamed_input_replacement(key: str):
     return None
 
 
+class ModelBlockBuilder(NamedTuple):
+    """How the process builds one block of the models configuration."""
+
+    block: str
+    """The models configuration field; the block is built unless it is None."""
+
+    method: str
+    """The process method that builds the block."""
+
+    shares: tuple[str, ...] = ()
+    """The process attributes the builder sets for other models, None while the block is off."""
+
+
 class AeroMAPSProcess:
     """High-level AeroMAPS process driver.
 
@@ -260,6 +273,22 @@ class AeroMAPSProcess:
     _CONFIG_MODEL: ClassVar[Type[AeroMAPSProcessConfiguration]] = AeroMAPSProcessConfiguration
     """The class to be used to load the process configuration."""
 
+    _MODEL_BLOCK_BUILDERS: ClassVar[tuple[ModelBlockBuilder, ...]] = (
+        ModelBlockBuilder("markets", "_initialize_markets", ("markets",)),
+        ModelBlockBuilder("climate", "_initialize_climate_model"),
+        ModelBlockBuilder("life_cycle_assessment", "_initialize_lca_model"),
+        ModelBlockBuilder("energy", "_initialize_generic_energy", ("pathways_manager",)),
+        ModelBlockBuilder("operations", "_initialize_operations", ("operations_manager",)),
+        ModelBlockBuilder("offsets", "_initialize_offsets", ("offsets_manager",)),
+    )
+    """The builders of the model blocks, in build order.
+
+    The order is load-bearing: the markets push values into the parameters that the
+    other blocks read, and every block runs before the vector inputs overwrite the
+    historical part of the parameters. The fleet blocks are built later, with the
+    disciplines.
+    """
+
     def __init__(
         self,
         configuration_file=None,
@@ -296,15 +325,6 @@ class AeroMAPSProcess:
             The data model for the configuration, if used the configuration file is
             ignored.
         """
-        # Initialize pathways_manager to None - will be populated if energy models are used
-        self.pathways_manager = None
-
-        # Initialize operations_manager to None - will be populated if generic operations models are used
-        self.operations_manager = None
-
-        # Initialize offsets_manager to None - will be populated if generic offsets models are used
-        self.offsets_manager = None
-
         # How a non-converged MDA is reported at the end of compute(): "raise"
         # (default), "warn" or "ignore". An unconverged run is not a solution of the
         # coupled system and is indistinguishable from a converged one in the output
@@ -490,34 +510,19 @@ class AeroMAPSProcess:
         This method should be called only if end year was modified, otherwise it is called in __init__.
 
         """
-        # Initialization order is load-bearing — do not reorder:
-        #   1. _initialize_inputs()        — loads parameters.json + user JSON, then
-        #                                    calls _format_input_vectors() to pad and
-        #                                    index the *_init arrays from that JSON
-        #   2. _initialize_markets()       — pushes market YAML values (growth rates,
-        #                                    covid params, share defaults, …) into parameters
-        #   3. _initialize_climate_model() / _initialize_lca_model() / _initialize_generic_energy()
-        #   4. _initialize_vector_inputs() — loads AeroSCOPE-derived partitioning data;
-        #                                    scalars override YAML defaults for market shares,
-        #                                    vectors use .update() to fill only the historical
-        #                                    slice of already-formatted Series
-
-        # TODO : think about the execution order.
-        #    Currently it is driven by what should be available for models and what writes paramaters last (e.g. partitionning after custom setups)
-
-        # Initialize markets registry (must precede disciplines that consume it)
-        models = self.config.models
-        self._initialize_markets()
-        if models.climate:
-            self._initialize_climate_model()
-        if models.life_cycle_assessment:
-            self._initialize_lca_model()
-        if models.energy:
-            self._initialize_generic_energy()
-        if models.operations:
-            self._initialize_operations()
-        if models.offsets:
-            self._initialize_offsets()
+        # The parameters are built in layers, each one overwriting the previous:
+        #   1. _initialize_inputs(), run before this method: parameters.json and the
+        #      user JSON, with the *_init arrays padded and indexed;
+        #   2. the model blocks, in _MODEL_BLOCK_BUILDERS order, the markets first
+        #      with their YAML values (growth rates, covid parameters, share defaults);
+        #   3. _initialize_vector_inputs(): the AeroSCOPE-derived partitioning data,
+        #      whose scalars override the market share defaults and whose vectors only
+        #      fill the historical slice of the formatted Series.
+        for builder in self._MODEL_BLOCK_BUILDERS:
+            for name in builder.shares:
+                setattr(self, name, None)
+        for builder in self._active_model_block_builders(self.config.models):
+            getattr(self, builder.method)()
         self._initialize_vector_inputs()
 
         # Fail loudly on stale `_2019` config keys (renamed when prospection_start_year
@@ -529,6 +534,15 @@ class AeroMAPSProcess:
         self.data = {}
         self.json = {}
         self._initialize_data()
+
+    @classmethod
+    def _active_model_block_builders(cls, models_config) -> list[ModelBlockBuilder]:
+        """Return the builders of the model blocks that are not set to None, in build order."""
+        return [
+            builder
+            for builder in cls._MODEL_BLOCK_BUILDERS
+            if getattr(models_config, builder.block) is not None
+        ]
 
     def setup_mda(self):
         """Configure the process for a standalone MDA chain.

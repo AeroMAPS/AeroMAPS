@@ -5,13 +5,17 @@ This module tests the AeroMAPSProcess class functionality and that all model
 groups can be instantiated and run without errors.
 """
 
+import typing
 from pathlib import Path
 
 from gemseo.mda.mda_chain import MDAChain_Settings
 import pytest
 
 from aeromaps import create_process
+from aeromaps.core.process import AeroMAPSProcess
+from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 from aeromaps.process_configuration.process_configuration import AeroMAPSProcessConfiguration
+from aeromaps.process_configuration.process_models_configuration import ProcessModelsConfiguration
 from aeromaps.utils.yaml import read_yaml_file
 
 CONFIG_DIR = Path(__file__).parent.parent / "tested_configs"
@@ -221,3 +225,37 @@ def test_configuration_mda_chain_partial_overwrites():
     )
 
     assert config.max_mda_iter == 5 != aeromaps_default.max_mda_iter
+
+
+# Built with the disciplines, once the parameters are complete, not in common_setup.
+MODEL_BLOCKS_BUILT_WITH_DISCIPLINES = {"fleet", "fleet_push"}
+
+
+def _model_block_names():
+    """Names of the models configuration fields that hold a model block."""
+    names = set()
+    for name, field in ProcessModelsConfiguration.model_fields.items():
+        types = typing.get_args(field.annotation) or (field.annotation,)
+        if any(isinstance(t, type) and issubclass(t, BaseProcessConfiguration) for t in types):
+            names.add(name)
+    return names
+
+
+def test_every_model_block_has_one_builder():
+    """Test that each model block is built once, markets first."""
+    blocks = [builder.block for builder in AeroMAPSProcess._MODEL_BLOCK_BUILDERS]
+
+    assert len(blocks) == len(set(blocks))
+    assert set(blocks) == _model_block_names() - MODEL_BLOCKS_BUILT_WITH_DISCIPLINES
+    # The markets push values into the parameters that the other blocks read.
+    assert blocks[0] == "markets"
+
+
+def test_null_model_blocks_are_not_built():
+    """Test that a block set to null is skipped while the others keep their order."""
+    models = ProcessModelsConfiguration(climate=None, offsets=None)
+
+    active = AeroMAPSProcess._active_model_block_builders(models)
+
+    # life_cycle_assessment is off by default.
+    assert [builder.block for builder in active] == ["markets", "energy", "operations"]
