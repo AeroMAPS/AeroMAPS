@@ -5784,6 +5784,7 @@
     <span class="n">optimisation</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
     <span class="n">multi_regional</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
     <span class="n">disable_execution_statistics</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">process_configuration_data_model</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
 
@@ -5936,11 +5937,7 @@ avoid semaphore exhaustion with many disciplines.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>aeromaps/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 16</span>
-<span class="normal"> 17</span>
-<span class="normal"> 18</span>
-<span class="normal"> 19</span>
-<span class="normal"> 20</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 20</span>
 <span class="normal"> 21</span>
 <span class="normal"> 22</span>
 <span class="normal"> 23</span>
@@ -6029,12 +6026,24 @@ avoid semaphore exhaustion with many disciplines.</p>
 <span class="normal">106</span>
 <span class="normal">107</span>
 <span class="normal">108</span>
-<span class="normal">109</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_process</span><span class="p">(</span>
+<span class="normal">109</span>
+<span class="normal">110</span>
+<span class="normal">111</span>
+<span class="normal">112</span>
+<span class="normal">113</span>
+<span class="normal">114</span>
+<span class="normal">115</span>
+<span class="normal">116</span>
+<span class="normal">117</span>
+<span class="normal">118</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_process</span><span class="p">(</span>
     <span class="n">configuration_file</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">custom_models</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">optimisation</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">multi_regional</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">disable_execution_statistics</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">process_configuration_data_model</span><span class="p">:</span> <span class="n">AeroMAPSProcessConfiguration</span>
+    <span class="o">|</span> <span class="n">MultiRegionalProcessConfiguration</span>
+    <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">AeroMAPSProcess</span><span class="p">,</span> <span class="n">MultiRegionalProcess</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Create an AeroMAPS process, auto-detecting single vs multi-regional mode.</span>
@@ -6115,6 +6124,7 @@ avoid semaphore exhaustion with many disciplines.</p>
             <span class="n">configuration_file</span><span class="o">=</span><span class="n">configuration_file</span><span class="p">,</span>
             <span class="n">custom_models</span><span class="o">=</span><span class="n">custom_models</span><span class="p">,</span>
             <span class="n">disable_execution_statistics</span><span class="o">=</span><span class="n">disable_execution_statistics</span><span class="p">,</span>
+            <span class="n">configuration_model</span><span class="o">=</span><span class="n">process_configuration_data_model</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">AeroMAPSProcess</span><span class="p">(</span>
@@ -6122,6 +6132,7 @@ avoid semaphore exhaustion with many disciplines.</p>
             <span class="n">custom_models</span><span class="o">=</span><span class="n">custom_models</span><span class="p">,</span>
             <span class="n">optimisation</span><span class="o">=</span><span class="n">optimisation</span><span class="p">,</span>
             <span class="n">disable_execution_statistics</span><span class="o">=</span><span class="n">disable_execution_statistics</span><span class="p">,</span>
+            <span class="n">configuration_model</span><span class="o">=</span><span class="n">process_configuration_data_model</span><span class="p">,</span>
         <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -6253,16 +6264,7 @@ with access to its multi-regional API (regional_processes, etc.).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>aeromaps/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">112</span>
-<span class="normal">113</span>
-<span class="normal">114</span>
-<span class="normal">115</span>
-<span class="normal">116</span>
-<span class="normal">117</span>
-<span class="normal">118</span>
-<span class="normal">119</span>
-<span class="normal">120</span>
-<span class="normal">121</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">121</span>
 <span class="normal">122</span>
 <span class="normal">123</span>
 <span class="normal">124</span>
@@ -6295,7 +6297,16 @@ with access to its multi-regional API (regional_processes, etc.).</p>
 <span class="normal">151</span>
 <span class="normal">152</span>
 <span class="normal">153</span>
-<span class="normal">154</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_multi_regional_process</span><span class="p">(</span>
+<span class="normal">154</span>
+<span class="normal">155</span>
+<span class="normal">156</span>
+<span class="normal">157</span>
+<span class="normal">158</span>
+<span class="normal">159</span>
+<span class="normal">160</span>
+<span class="normal">161</span>
+<span class="normal">162</span>
+<span class="normal">163</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_multi_regional_process</span><span class="p">(</span>
     <span class="n">configuration_file</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">custom_models</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">disable_execution_statistics</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -6428,16 +6439,7 @@ or a list of AeroMAPSProcess objects.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>aeromaps/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">157</span>
-<span class="normal">158</span>
-<span class="normal">159</span>
-<span class="normal">160</span>
-<span class="normal">161</span>
-<span class="normal">162</span>
-<span class="normal">163</span>
-<span class="normal">164</span>
-<span class="normal">165</span>
-<span class="normal">166</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">166</span>
 <span class="normal">167</span>
 <span class="normal">168</span>
 <span class="normal">169</span>
@@ -6453,7 +6455,16 @@ or a list of AeroMAPSProcess objects.</p>
 <span class="normal">179</span>
 <span class="normal">180</span>
 <span class="normal">181</span>
-<span class="normal">182</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">assemble_processes</span><span class="p">(</span><span class="n">processes</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AeroMAPSProcessesAssembly</span><span class="p">:</span>
+<span class="normal">182</span>
+<span class="normal">183</span>
+<span class="normal">184</span>
+<span class="normal">185</span>
+<span class="normal">186</span>
+<span class="normal">187</span>
+<span class="normal">188</span>
+<span class="normal">189</span>
+<span class="normal">190</span>
+<span class="normal">191</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">assemble_processes</span><span class="p">(</span><span class="n">processes</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AeroMAPSProcessesAssembly</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Create a MultiProcess manager for scenario comparison.</span>
 
