@@ -103,8 +103,8 @@ class RegionalAggregator(AeroMAPSModel):
         self.global_namespace = global_namespace
 
         # Parse aggregation config
-        self.sum_variables = aggregation_config.sum
-        self.weighted_avg_configs = aggregation_config.weighted_average
+        self.sum_variables = self.aggregation_config.sum
+        self.weighted_avg_configs = self.aggregation_config.weighted_average
 
         # The variables' types cannot be known when the grammars are built: regional
         # outputs may be vector series, climate series or floats, and some (e.g.
