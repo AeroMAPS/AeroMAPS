@@ -293,7 +293,6 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
                     ("params", list(range(param_length))),
                 ],
             )
-        # TODO: block defined by the child class
         # Add units in metadata
         units_attr = res.coords["impacts"].attrs.get("units", {})
         for method in methods:
