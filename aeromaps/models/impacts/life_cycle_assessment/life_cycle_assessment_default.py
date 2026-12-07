@@ -8,12 +8,10 @@ import ast
 import logging
 
 import numpy as np
-import xarray as xr
 from aeromaps.models.impacts.life_cycle_assessment.base_life_cycle_assessment_model import (
     BaseLifeCycleAssessmentModel,
 )
 from aeromaps.models.impacts.life_cycle_assessment.io.common import Model, TOTAL_AXIS_KEY
-from aeromaps.models.impacts.life_cycle_assessment.utils.functions import compute_param_length
 
 
 # Constants
@@ -104,28 +102,8 @@ class LifeCycleAssessmentDefault(BaseLifeCycleAssessmentModel):
     def _get_parameter_default_value(self, parameter_name):
         return self.model.params[parameter_name].default
 
-    # TODO: abstract method
-    def _multi_lca_algebraic(self, **params):
-        """
-        Main parametric LCIA method using pre-compiled expressions from JSON file.
-
-        Parameters
-        ----------
-        params : Dict[str,ListOrScalar]
-                 You should provide named values of all the parameters declared
-                 in the model. Values can be single value or list of samples, all of the same size
-
-        Return
-        ------
-        lca : 3 or 4 dimension xarray of lca results, with dims=("systems", "impacts", "axis" (optional), "params"]
-        """
-
-        models = {KEY_MODEL: self.model}
-        methods = self.methods
-        param_length = compute_param_length(params)
+    def _get_lca_algebraic_results(self, models, methods, param_length, axis, **params):
         out = np.empty((len(models), len(methods), param_length))
-        axis = self.axis
-        axis_keys = self.axis_keys
 
         for imodel, (model_name, model) in enumerate(models.items()):
             expr = model.expressions[axis][str(methods[0])].expr
@@ -144,32 +122,11 @@ class LifeCycleAssessmentDefault(BaseLifeCycleAssessmentModel):
                 else:
                     out[imodel, imethod, :] = result_dict
 
-        if axis_keys:
-            res = xr.DataArray(
-                out,
-                name="lca",
-                coords=[
-                    ("systems", np.fromiter((m for m in models.keys()), dtype="O")),
-                    ("impacts", np.fromiter(methods, dtype="O")),
-                    ("axis", np.fromiter(axis_keys, dtype="O")),
-                    ("params", list(range(param_length))),
-                ],
-            )
-        else:
-            res = xr.DataArray(
-                out,
-                name="lca",
-                coords=[
-                    ("systems", np.fromiter((m for m in models.keys()), dtype="O")),
-                    ("impacts", np.fromiter(methods, dtype="O")),
-                    ("params", list(range(param_length))),
-                ],
-            )
+        return out
 
-        # Add units in metadata
-        units_attr = res.coords["impacts"].attrs.get("units", {})
-        for imethod, method in enumerate(methods):
-            units_attr[method] = self.model.impacts[str(method)].unit
-        res.coords["impacts"].attrs["units"] = units_attr
+    @property
+    def _get_model_mapping(self):
+        return {self.model_key: self.model}
 
-        return res
+    def _get_method_units(self, method):
+        return self.model.impacts[str(method)].unit

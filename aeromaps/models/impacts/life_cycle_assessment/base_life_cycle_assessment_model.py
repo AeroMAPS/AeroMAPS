@@ -23,7 +23,7 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
     """Base class for the Life cycle assessment (LCA) model classes.
 
     To create a child class the user must define the :meth: `_load_models_and_methods`,
-    :meth:`_get_axis_keys`, :meth:`_load_parameters_names`, :meth:`_multi_lca_algebraic`,
+    :meth:`_get_axis_keys`, :meth:`_load_parameters_names`, :meth:`_get_lca_algebraic_results`,
     :meth:`_get_parameter_default_value`, :attr:`model_key` and :attr:`DEFAULT_AXIS`.
     """
 
@@ -263,23 +263,21 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
 
         return output_data
 
-    @abstractmethod
     def _multi_lca_algebraic(self, **params):
         """Main parametric LCIA method."""
         axis_keys = self.axis_keys
         methods = self.methods
-        models = {}  # TODO: defined by child class
-        out = np.empty()  # TODO: defined by child class
+        models = self._get_model_mapping
         param_length = compute_param_length(params)
 
-        # TODO: add routine for filling up `out`
+        out = self._get_lca_algebraic_results(models, methods, param_length, self.axis, **params)
 
         if axis_keys:
             res = xr.DataArray(
                 out,
                 name="lca",
                 coords=[
-                    ("systems", np.fromiter((m.key for m in models.keys()), dtype="O")),
+                    ("systems", np.fromiter((m for m in models.keys()), dtype="O")),
                     ("impacts", np.fromiter(methods, dtype="O")),
                     ("axis", np.fromiter(axis_keys, dtype="O")),
                     ("params", list(range(param_length))),
@@ -290,19 +288,30 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
                 out,
                 name="lca",
                 coords=[
-                    ("systems", np.fromiter((m.key for m in models.keys()), dtype="O")),
+                    ("systems", np.fromiter((m for m in models.keys()), dtype="O")),
                     ("impacts", np.fromiter(methods, dtype="O")),
                     ("params", list(range(param_length))),
                 ],
             )
         # TODO: block defined by the child class
         # Add units in metadata
-        # units_attr = res.coords["impacts"].attrs.get("units", {})
-        # for imethod, method in enumerate(methods):
-        #     units_attr[method] = unit = bw.Method(method).metadata.get("unit", None)
-        # res.coords["impacts"].attrs["units"] = units_attr
+        units_attr = res.coords["impacts"].attrs.get("units", {})
+        for method in methods:
+            units_attr[method] = self._get_method_units(method)
+        res.coords["impacts"].attrs["units"] = units_attr
 
         return res
+
+    # TODO: Improve docstring.
+    @abstractmethod
+    def _get_lca_algebraic_results(self, models: dict, methods, param_length: int, axis, **params):
+        """Get the results from the corresponding lca algebraic results method.
+
+        Abstract: method: The user must implement this method in their concrete classes.
+        The method must return an array with the corresponding outputs.
+
+        Returns the output array of the method.
+        """
 
     @abstractmethod
     def _load_model_and_methods(self, configuration_file: str) -> tuple[Any, Any]:
@@ -343,4 +352,22 @@ class BaseLifeCycleAssessmentModel(AeroMAPSModel):
 
         Returns:
             The default value of the given parameter.
+        """
+
+    @property
+    @abstractmethod
+    def _get_model_mapping(self):
+        """Return the mapping of the models.
+
+        Abstract method. The user must implement this method in their concrete classes.
+        The method must return the mapping of the models
+        """
+
+    # TODO: improve docstring
+    @abstractmethod
+    def _get_method_units(self, method):
+        """Get the units from the given method.
+
+        Abstract method. The user must implement this method in their concrete classes.
+        The method must return
         """
