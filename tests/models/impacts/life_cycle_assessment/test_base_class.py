@@ -24,6 +24,9 @@ class DummyChildClass(BaseLifeCycleAssessmentModel):
     def _get_parameter_default_value(parameter_name):
         return []
 
+    def _multi_lca_algebraic(self, **params):
+        pass
+
 
 def test_error_base_class_instantiation():
     """Test that the base class cannot be instatiated."""
