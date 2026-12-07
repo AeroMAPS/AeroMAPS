@@ -547,8 +547,6 @@ class AeroMAPSProcess:
         # and declare constraints as models from the same place. TODO; clarify why though.
         self._initialize_disciplines()
 
-        # TODO: expose these MDA settings (tolerance, max_mda_iter, inner_mda_name,
-        # ...) as kwargs read from the configuration file instead of hardcoding them.
         # Tolerance must be tight enough to resolve the price-elastic demand loop
         # (doc_net_energy_per_rpk_mean <-> rpk). At 1e-5 the Gauss-Seidel solver
         # reports convergence while that coupling is still ~25% off in SAF-type
@@ -557,11 +555,7 @@ class AeroMAPSProcess:
         # its inner MDAs, and see "Tuning an MDAChain" in aeromaps/core/gemseo.py.
         self.mda_chain = MDAChain(
             disciplines=self.disciplines,
-            tolerance=1e-10,
-            max_mda_iter=200,
-            initialize_defaults=True,
-            inner_mda_name="MDAGaussSeidel",
-            log_convergence=True,
+            settings_model=self.config.mda_chain_settings,
         )
         self._configure_mda_chain()
 
