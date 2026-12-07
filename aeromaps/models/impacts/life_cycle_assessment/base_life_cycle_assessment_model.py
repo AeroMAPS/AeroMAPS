@@ -22,9 +22,16 @@ KEY_YEAR = "year"
 class BaseLifeCycleAssessmentModel(AeroMAPSModel):
     """Base class for the Life cycle assessment (LCA) model classes.
 
-    To create a child class the user must define the :meth: `_load_models_and_methods`,
-    :meth:`_get_axis_keys`, :meth:`_load_parameters_names`, :meth:`_get_lca_algebraic_results`,
-    :meth:`_get_parameter_default_value`, :attr:`model_key` and :attr:`DEFAULT_AXIS`.
+    To create a child class the user must define:
+    :meth: `_load_models_and_methods`,
+    :meth:`_get_axis_keys`,
+    :meth:`_load_parameters_names`,
+    :meth:`_get_lca_algebraic_results`,
+    :meth:`_get_model_mapping`,
+    :meth: `_get_method_units`,
+    :meth:`_get_parameter_default_value`,
+    :attr:`model_key`,
+    :attr:`DEFAULT_AXIS`.
     """
 
     DEFAULT_AXIS: str | None
