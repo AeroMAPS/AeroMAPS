@@ -5,6 +5,7 @@ from pathlib import Path
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 from aeromaps.process_configuration.data_configuration import ProcessDataConfiguration
 from aeromaps.process_configuration.process_models_configuration import ProcessModelsConfiguration
+from gemseo.mda.mda_chain_settings import MDAChain_Settings
 
 
 class AeroMAPSProcessConfiguration(BaseProcessConfiguration):
@@ -39,3 +40,12 @@ class AeroMAPSProcessConfiguration(BaseProcessConfiguration):
 
     data_directory: Path | str | None = None
     """Directory to resolve relative paths to if no configuration file is used."""
+
+    mda_chain_settings: MDAChain_Settings = MDAChain_Settings(
+        tolerance=1e-10,
+        max_mda_iter=200,
+        initialize_defaults=True,
+        inner_mda_name="MDAGaussSeidel",
+        log_convergence=True,
+    )
+    """The settings for the process' MDA Chain."""
