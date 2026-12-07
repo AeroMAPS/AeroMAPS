@@ -13,5 +13,8 @@
     "--ignore=aeromaps/notebooks/tutorials/07_life_cycle_assessment/utils/export_lca_model.ipynb",
     "--ignore=aeromaps/notebooks/tutorials/09_optimise_a_scenario/example_optim_with_elasticity.ipynb",
     "--ignore=aeromaps/utils/calibration_notebooks/fleet_model_calibration_notebook.ipynb",
+  ],
+  "cSpell.words": [
+    "Seidel"
   ]
 }
