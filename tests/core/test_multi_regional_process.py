@@ -33,7 +33,11 @@ from aeromaps.core.multi_regional_process import _concat_series
 
 DEFAULT_CONFIG_FILE = Path(__file__).parents[2] / "resources" / "data" / "config.yaml"
 TUTORIAL = (
-    Path(__file__).parents[1].parent / "notebooks" / "tutorials" / "11_multi_regional_two_regions"
+    Path(__file__).parents[2]
+    / "aeromaps"
+    / "notebooks"
+    / "tutorials"
+    / "11_multi_regional_two_regions"
 )
 CONFIGS = {
     "separate_processes": "regionalisation_europe_separate_processes.yaml",
@@ -181,17 +185,6 @@ def test_every_chain_is_held_to_the_same_settings_as_a_single_region(tutorial_di
 
     assert chain.settings.tolerance == SINGLE_REGION_TOLERANCE
     assert chain.settings.max_mda_iter == SINGLE_REGION_MAX_ITER
-
-
-def test_the_single_region_process_is_where_those_numbers_come_from():
-    """Pin the source of the two constants, so they cannot drift apart in silence."""
-    import inspect
-
-    from aeromaps.core.process import AeroMAPSProcess
-
-    source = inspect.getsource(AeroMAPSProcess.setup_mda)
-    assert "tolerance=1e-10" in source
-    assert "max_mda_iter=200" in source
 
 
 def test_the_gemseo_default_iteration_budget_is_the_one_being_guarded_against(

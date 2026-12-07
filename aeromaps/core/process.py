@@ -547,8 +547,6 @@ class AeroMAPSProcess:
         # and declare constraints as models from the same place. TODO; clarify why though.
         self._initialize_disciplines()
 
-        # TODO: expose these MDA settings (tolerance, max_mda_iter, inner_mda_name,
-        # ...) as kwargs read from the configuration file instead of hardcoding them.
         # Tolerance must be tight enough to resolve the price-elastic demand loop
         # (doc_net_energy_per_rpk_mean <-> rpk). At 1e-5 the Gauss-Seidel solver
         # reports convergence while that coupling is still ~25% off in SAF-type
@@ -557,11 +555,7 @@ class AeroMAPSProcess:
         # its inner MDAs, and see "Tuning an MDAChain" in aeromaps/core/gemseo.py.
         self.mda_chain = MDAChain(
             disciplines=self.disciplines,
-            tolerance=1e-10,
-            max_mda_iter=200,
-            initialize_defaults=True,
-            inner_mda_name="MDAGaussSeidel",
-            log_convergence=True,
+            settings_model=self.config.mda_chain_settings,
         )
         self._configure_mda_chain()
 
@@ -1803,22 +1797,29 @@ class AeroMAPSProcess:
         Refer to the documentation of AeroCM for more details: https://github.com/AeroMAPS/AeroCM
 
         """
-        climate_model_file_path = self._resolve_path_field(
-            self.config.models.climate, "climate_model_data_file"
-        )
-
-        if climate_model_file_path and climate_model_file_path.exists():
-            climate_model_data = read_yaml_file(str(climate_model_file_path))
-            self.models.update(
-                {
-                    "climate_model": ClimateModel(
-                        name="climate_model",
-                        climate_model=climate_model_data.get("climate_model", "FaIR"),
-                        species_settings=climate_model_data.get("species_settings", {}),
-                        model_settings=climate_model_data.get("model_settings", {}),
-                    )
-                }
+        climate_config = self.config.models.climate
+        if not climate_config.species_settings:
+            climate_model_file_path = self._resolve_path_field(
+                self.config.models.climate, "climate_model_data_file"
             )
+
+            if climate_model_file_path and climate_model_file_path.exists():
+                self.config.models.climate = climate_config.rebuild_from_file(
+                    climate_model_file_path
+                )
+                climate_config = self.config.models.climate
+
+        climate_model_data = climate_config.model_dump(exclude_none=True)
+        self.models.update(
+            {
+                "climate_model": ClimateModel(
+                    name="climate_model",
+                    climate_model=climate_model_data.get("climate_model", "FaIR"),
+                    species_settings=climate_model_data.get("species_settings", {}),
+                    model_settings=climate_model_data.get("model_settings", {}),
+                )
+            }
+        )
 
     def _initialize_lca_model(self):
         """Read the LCA config file and instantiate LCA model accordingly.
