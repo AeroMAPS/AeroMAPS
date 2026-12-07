@@ -1,0 +1,1 @@
+Pre-commit fixes all fixable errors with ruff.
