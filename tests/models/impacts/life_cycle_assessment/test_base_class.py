@@ -24,7 +24,14 @@ class DummyChildClass(BaseLifeCycleAssessmentModel):
     def _get_parameter_default_value(parameter_name):
         return []
 
-    def _multi_lca_algebraic(self, **params):
+    def _get_lca_algebraic_results(self, models, methods, param_length, axis, **params):
+        pass
+
+    def _get_method_units(self, method):
+        pass
+
+    @property
+    def _get_model_mapping(self):
         pass
 
 
