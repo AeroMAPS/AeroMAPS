@@ -19,7 +19,7 @@ You can install the latest version with this command:
 pip install --upgrade aeromaps
 ```
 
-If you also want to use the custom life cycle assessment model (which requires a valid ecoinvent license), use the following command:
+The custom life cycle assessment model requires at least Python 3.11 and a valid ecoinvent license. Install it with:
 
 ```
 pip install --upgrade aeromaps[lca]
