@@ -50,7 +50,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        python-version: ${{ fromJson(needs.check-run.outputs.is_light == 'true' && '["3.10"]' || '["3.10", "3.11"]') }}
+        python-version: ${{ fromJson(needs.check-run.outputs.is_light == 'true' && '["3.11"]' || '["3.11", "3.12", "3.13", "3.14"]') }}
         os: ${{ fromJson(needs.check-run.outputs.is_light == 'true' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
 
     steps:
