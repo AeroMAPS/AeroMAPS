@@ -382,7 +382,7 @@ def visu_retirement_age(vol_obs, obs_names, color_mix=colors_26):
                 x,
                 y,
                 "--",
-                color=color_mix[ac - 24],
+                color=color_mix[(ac - 24)%24],
                 markersize=2,
                 label=obs_names[ac],
                 linewidth=1,

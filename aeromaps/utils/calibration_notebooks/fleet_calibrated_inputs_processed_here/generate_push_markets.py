@@ -85,11 +85,21 @@ def _ordered_segments(segments) -> list:
     return [s for s in SEGMENT_ORDER if s in segments] + extras
 
 
-def compute_segment_shares() -> dict:
-    """Aggregate per-type Excel rows to segment rpk/energy shares (sum to 100)."""
+def compute_segment_shares(
+    classification_yaml_path: str = None,
+    aircraft_parameters_excel_path: str = None,
+) -> dict:
+    """Aggregate per-type Excel rows to segment rpk/energy shares (sum to 100).
+
+    Args:
+        classification_yaml_path: Path to aircraft classification YAML. If None, uses default.
+        aircraft_parameters_excel_path: Path to aircraft parameters Excel. If None, uses default.
+    """
+    cls_path = classification_yaml_path or str(CLASSIFICATION_YAML)
+    exc_path = aircraft_parameters_excel_path or str(AIRCRAFT_PARAMETERS_XLSX)
     grouped = calculate_stats_by_market(
-        classification_yaml_path=str(CLASSIFICATION_YAML),
-        aircraft_parameters_excel_path=str(AIRCRAFT_PARAMETERS_XLSX),
+        classification_yaml_path=cls_path,
+        aircraft_parameters_excel_path=exc_path,
     )
     # ``MJ_fuel_ask_segment`` is the ASK-weighted mean MJ/ASK, so
     # segment energy proxy = total_adjusted_asks * MJ_fuel_ask_segment
