@@ -7,11 +7,10 @@ cd aeromaps
 uv sync
 ```
 
-If you also want to run the custom life cycle assessment model (which requires a valid ecoinvent license), install 
-the extra dependencies with this command:
+To run the custom life cycle assessment model with a valid ecoinvent license, install the extra dependencies with at least Python 3.11:
 
 ``` {.bash}
-uv sync --extra lca
+uv sync --python 3.11 --extra lca
 ```
 
 ## Release process

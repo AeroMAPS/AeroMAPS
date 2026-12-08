@@ -1,4 +1,4 @@
-import brightway2 as bw
+import bw2data as bw
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mtick
 import seaborn as sns
@@ -262,6 +262,7 @@ def plot_stacked_sensitivity_subplots(df, kerosene_scenario_values):
 
     # show plot
     plt.show()
+
 
 def plot_evolution_subplots_iams(df):
     iams = df.index.get_level_values("IAM Model - Scenario").unique()

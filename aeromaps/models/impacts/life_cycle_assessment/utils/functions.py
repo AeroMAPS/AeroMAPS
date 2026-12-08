@@ -7,6 +7,22 @@ import pandas as pd
 import numpy as np
 
 
+ALGEBRAIC_TOTAL_AXIS = "_all_"
+OTHER_AXIS = "_other_"
+
+
+def algebraic_axis_contributions(values):
+    """Convert lca-algebraic's axis-excluded results into phase contributions."""
+    total = values[ALGEBRAIC_TOTAL_AXIS]
+    contributions = {
+        phase: total - excluded
+        for phase, excluded in values.items()
+        if phase != ALGEBRAIC_TOTAL_AXIS
+    }
+    contributions[OTHER_AXIS] = total - sum(contributions.values())
+    return contributions
+
+
 def tuple_to_varname(items):
     """
     Convert a tuple or list of strings into a clean, Python-friendly variable name.
@@ -85,5 +101,7 @@ def compute_param_length(params):
             if param_length == 1:
                 param_length = len(val)
             elif param_length != len(val):
-                raise Exception("Parameters should be a single value or a list of same number of values")
+                raise Exception(
+                    "Parameters should be a single value or a list of same number of values"
+                )
     return param_length
