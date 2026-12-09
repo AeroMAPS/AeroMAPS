@@ -23,9 +23,7 @@ def create_process(
     optimisation: bool = False,
     multi_regional: bool = False,
     disable_execution_statistics: Optional[bool] = None,
-    process_configuration_data_model: AeroMAPSProcessConfiguration
-    | MultiRegionalProcessConfiguration
-    | None = None,
+    configuration: AeroMAPSProcessConfiguration | MultiRegionalProcessConfiguration | None = None,
 ) -> Union[AeroMAPSProcess, MultiRegionalProcess]:
     """
     Create an AeroMAPS process, auto-detecting single vs multi-regional mode.
@@ -75,6 +73,8 @@ def create_process(
     # Check if multi-regional mode should be used
     use_multi_regional = multi_regional
 
+    configuration = configuration or configuration_file
+
     if not use_multi_regional and configuration_file is not None:
         # Auto-detect from configuration file
         try:
@@ -103,18 +103,16 @@ def create_process(
             )
 
         return MultiRegionalProcess(
-            configuration_file=configuration_file,
+            configuration=configuration,
             custom_models=custom_models,
             disable_execution_statistics=disable_execution_statistics,
-            configuration_model=process_configuration_data_model,
         )
     else:
         return AeroMAPSProcess(
-            configuration_file=configuration_file,
+            configuration=configuration,
             custom_models=custom_models,
             optimisation=optimisation,
             disable_execution_statistics=disable_execution_statistics,
-            configuration_model=process_configuration_data_model,
         )
 
 
@@ -157,7 +155,7 @@ def create_multi_regional_process(
     >>> global_outputs = process.get_global_vector_outputs()
     """
     return MultiRegionalProcess(
-        configuration_file=configuration_file,
+        configuration=configuration_file,
         custom_models=custom_models,
         disable_execution_statistics=disable_execution_statistics,
     )
