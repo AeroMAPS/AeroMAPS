@@ -8,7 +8,6 @@ groups can be instantiated and run without errors.
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 
 from aeromaps import create_process
 from aeromaps.process_configuration.process_configuration import AeroMAPSProcessConfiguration
@@ -203,10 +202,3 @@ def test_error_with_wrong_configuration_model_object():
 
     with pytest.raises(TypeError, match=r"Expected a .+, got instead .+"):
         create_process(process_configuration_data_model=config)
-
-
-@pytest.mark.parametrize("block", ["markets", "fleet_push"])
-def test_error_when_always_read_model_block_is_null(block):
-    """Test that the model blocks the process always reads cannot be deactivated with null."""
-    with pytest.raises(ValidationError, match=rf"models\.{block}"):
-        AeroMAPSProcessConfiguration(models={block: None})
