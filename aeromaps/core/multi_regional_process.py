@@ -16,6 +16,7 @@ Two execution modes are supported:
 # Standard library imports
 import logging
 import os
+from pathlib import Path
 import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
@@ -129,9 +130,9 @@ class MultiRegionalProcess(AeroMAPSProcess):
 
     Parameters
     ----------
-    configuration_file
-        Path to the main configuration YAML file containing the 'regionalisation'
-        section.
+    configuration
+        The main process configuration either a YAML PathLike object or a
+        :class:`MultiRegionalProcessConfiguration`.
     custom_models
         Dictionary of additional model instances to merge with standard models.
     disable_execution_statistics
@@ -169,10 +170,9 @@ class MultiRegionalProcess(AeroMAPSProcess):
 
     def __init__(
         self,
-        configuration_file: str,
+        configuration: Path | str | MultiRegionalProcessConfiguration,
         custom_models: Optional[dict] = None,
         disable_execution_statistics: Optional[bool] = None,
-        configuration_model: MultiRegionalProcessConfiguration | None = None,
     ):
         """Initialize a MultiRegionalProcess instance.
 
@@ -181,8 +181,9 @@ class MultiRegionalProcess(AeroMAPSProcess):
 
         Parameters
         ----------
-        configuration_file
-            Path to the main configuration YAML file.
+        configuration
+            The main process configuration either a YAML PathLike object or a
+            :class:`MultiRegionalProcessConfiguration`.
         custom_models
             Dictionary of additional models to merge with standard models.
         disable_execution_statistics
@@ -193,7 +194,7 @@ class MultiRegionalProcess(AeroMAPSProcess):
         # TODO: discuss if that is not satisfactory.
         logging.getLogger("gemseo.utils.source_parsing").setLevel(logging.ERROR)
 
-        self._initialize_configuration(configuration_file, configuration_model)
+        self._initialize_configuration(configuration)
 
         # Read regionalisation config to determine execution mode
         # How a non-converged MDA is reported: "raise" (default), "warn" or "ignore".
@@ -297,7 +298,7 @@ class MultiRegionalProcess(AeroMAPSProcess):
 
             with self._regional_warning_context(region_id):
                 regional_process = AeroMAPSProcess(
-                    configuration_file=config_file,
+                    configuration=config_file,
                     custom_models=self._custom_models,
                     optimisation=False,
                 )
