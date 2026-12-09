@@ -244,12 +244,13 @@ def visu_fleet_array(vol_obs, obs_names, obs_name, color_mix=colors_26):
     totals = vol_obs.sum(axis=0)
     top_k = min(48, vol_obs.shape[1])
     top_indices = np.argsort(-totals)[:top_k]
+    top_indices = np.array(sorted(top_indices, key=lambda m: obs_names[m]))
 
     t = np.arange(vol_obs.shape[0])
     mean_date = {}
     for m in top_indices:
         if totals[m] > 0:
-            mean_date[m] = (t * vol_obs[:, m]).sum() / totals[m]
+            mean_date[m] = int(10*(t * vol_obs[:, m]).sum() / totals[m])/10
         else:
             mean_date[m] = -np.inf
 
