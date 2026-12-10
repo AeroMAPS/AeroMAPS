@@ -11,7 +11,7 @@ import logging
 import os
 from json import load, dump
 from pathlib import Path
-from typing import ClassVar, Type
+from typing import Any, ClassVar
 import dill
 
 # Third-party imports
@@ -260,16 +260,16 @@ class AeroMAPSProcess:
         Historical climate dataset used by climate-related models.
     """
 
-    _CONFIG_MODEL: ClassVar[Type[AeroMAPSProcessConfiguration]] = AeroMAPSProcessConfiguration
+    _CONFIG_MODEL: ClassVar[type[AeroMAPSProcessConfiguration]] = AeroMAPSProcessConfiguration
     """The class to be used to load the process configuration."""
 
     def __init__(
         self,
         configuration: Path | str | AeroMAPSProcessConfiguration | None = None,
-        custom_models=None,
-        optimisation=False,
-        disable_execution_statistics=False,
-    ):
+        custom_models: dict[str, Any] | None = None,
+        optimisation: bool = False,
+        disable_execution_statistics: bool = False,
+    ) -> None:
         """Initialize an AeroMAPSProcess instance.
 
         This method loads configuration settings, initializes parameters,

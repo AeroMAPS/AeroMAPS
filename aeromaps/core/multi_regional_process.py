@@ -21,7 +21,7 @@ import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from copy import deepcopy
-from typing import ClassVar, Dict, List, Optional, Literal, Type
+from typing import Any, ClassVar, Dict, List, Optional, Literal
 
 # Third-party imports
 import numpy as np
@@ -164,16 +164,16 @@ class MultiRegionalProcess(AeroMAPSProcess):
     >>> global_emissions = process.data["vector_outputs"]["overall:co2_emissions"]
     """
 
-    _CONFIG_MODEL: ClassVar[Type[MultiRegionalProcessConfiguration]] = (
+    _CONFIG_MODEL: ClassVar[type[MultiRegionalProcessConfiguration]] = (
         MultiRegionalProcessConfiguration
     )
 
     def __init__(
         self,
         configuration: Path | str | MultiRegionalProcessConfiguration,
-        custom_models: Optional[dict] = None,
-        disable_execution_statistics: Optional[bool] = None,
-    ):
+        custom_models: dict[str, Any] | None = None,
+        disable_execution_statistics: bool = False,
+    ) -> None:
         """Initialize a MultiRegionalProcess instance.
 
         This method loads the regionalisation configuration, creates regional
@@ -207,7 +207,7 @@ class MultiRegionalProcess(AeroMAPSProcess):
         self._execution_mode = self._regionalisation_config.execution_mode
 
         # Handle execution statistics based on mode
-        if disable_execution_statistics is None:
+        if not disable_execution_statistics:
             # Auto-disable for unified_mda mode (many disciplines = semaphore issues)
             disable_execution_statistics = self._execution_mode == "unified_mda"
 
