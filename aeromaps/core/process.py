@@ -11,7 +11,7 @@ import logging
 import os
 from json import load, dump
 from pathlib import Path
-from typing import ClassVar, Type
+from typing import Any, ClassVar
 import dill
 
 # Third-party imports
@@ -200,8 +200,9 @@ class AeroMAPSProcess:
 
     Parameters
     ----------
-    configuration_file
-        Path to a configuration JSON file overriding default settings.
+    configuration
+        Either a yaml file or a :class:`AeroMAPSProcessConfiguration` containing the
+        configuration settings to overwrite from the default configuration.
     custom_models
         Dictionary of model instances to be used in the process.
     optimisation
@@ -214,7 +215,9 @@ class AeroMAPSProcess:
     Attributes
     ----------
     configuration_file
-        Path of the active configuration JSON file.
+        Path of the active configuration yaml file.
+    configuration
+        The process configuration settings.
     models
         Dictionary of discipline and auxiliary models used in the
         process.
@@ -257,17 +260,16 @@ class AeroMAPSProcess:
         Historical climate dataset used by climate-related models.
     """
 
-    _CONFIG_MODEL: ClassVar[Type[AeroMAPSProcessConfiguration]] = AeroMAPSProcessConfiguration
+    _CONFIG_MODEL: ClassVar[type[AeroMAPSProcessConfiguration]] = AeroMAPSProcessConfiguration
     """The class to be used to load the process configuration."""
 
     def __init__(
         self,
-        configuration_file=None,
-        custom_models=None,
-        optimisation=False,
-        disable_execution_statistics=False,
-        configuration_model: AeroMAPSProcessConfiguration | None = None,
-    ):
+        configuration: Path | str | AeroMAPSProcessConfiguration | None = None,
+        custom_models: dict[str, Any] | None = None,
+        optimisation: bool = False,
+        disable_execution_statistics: bool = False,
+    ) -> None:
         """Initialize an AeroMAPSProcess instance.
 
         This method loads configuration settings, initializes parameters,
@@ -277,9 +279,9 @@ class AeroMAPSProcess:
 
         Parameters
         ----------
-        configuration_file
+        configuration
             Path to a configuration YAML file overriding default
-            settings. Ignored if a configuration_model is given to the constructor.
+            settings or a :class:`AeroMAPSProcessConfiguration` instance.
         custom_models
             Dictionary of additional model instances to be merged with
             the standard models loaded from the configuration file's
@@ -322,7 +324,7 @@ class AeroMAPSProcess:
             disable_gemseo_execution_statistics()
             logging.info("Disabled GEMSEO execution statistics")
 
-        self._initialize_configuration(configuration_file, configuration_model)
+        self._initialize_configuration(configuration)
 
         # Store mode flags
         self._optimisation = optimisation
@@ -1187,43 +1189,43 @@ class AeroMAPSProcess:
             self.mda_chain = MDAChain(disciplines=self.disciplines, settings_model=settings)
             self._configure_mda_chain()
 
-    def _initialize_configuration(self, configuration_file: Path | str | None, configuration_model):
+    def _initialize_configuration(
+        self, configuration: Path | str | AeroMAPSProcessConfiguration | None
+    ):
         """Load the process configuration settings."""
-        if configuration_model:
-            self._load_configuration_from_model(configuration_model)
-        else:
-            if configuration_file is not None:
-                self.configuration_file = Path(configuration_file)
-                self.config = self._CONFIG_MODEL(**read_yaml_file(self.configuration_file))
-                self._config_base_dir = self.configuration_file.parent
-            else:
-                self.config = self._CONFIG_MODEL()
-                self._config_base_dir = DEFAULT_RESOURCES_DATA_DIR
-                self.configuration_file = None
-                logging.warning("No configuration was given, using default configuration instead.")
+        if configuration is None:
+            self.config = self._CONFIG_MODEL()
+            self._config_base_dir = DEFAULT_RESOURCES_DATA_DIR
+            self.configuration_file = None
+            logging.warning("No configuration was given, using default configuration instead.")
 
-    def _load_configuration_from_model(self, configuration_model: AeroMAPSProcessConfiguration):
+        elif isinstance(configuration, AeroMAPSProcessConfiguration):
+            self._load_configuration_from_model(configuration)
+            self.configuration_file = None
+        elif isinstance(configuration, (str, Path)):
+            self.configuration_file = Path(configuration)
+            self.config = self._CONFIG_MODEL.from_yaml(self.configuration_file)
+            self._config_base_dir = self.configuration_file.parent
+        else:
+            raise TypeError(
+                f"Expected a {self._CONFIG_MODEL} or a yaml file, got instead {type(configuration)}"
+            )
+
+    def _load_configuration_from_model(self, configuration: AeroMAPSProcessConfiguration):
         """Load the process configuration from a configuration data model.
 
         Args:
             configuration_model: The configuration data model.
         Raise:
-            TypeError if the configuration model is not a :attr:`CONFIG_MODEL` instance.
+            ValueError a data directory is not provided in the configuration.
         """
-        if not isinstance(configuration_model, self._CONFIG_MODEL):
-            raise TypeError(
-                f"Expected a {self._CONFIG_MODEL}, got instead {type(configuration_model)}"
-            )
-        if (
-            not configuration_model.data_directory
-            or not Path(configuration_model.data_directory).exists()
-        ):
+        if not configuration.data_directory or not Path(configuration.data_directory).exists():
             raise ValueError(
-                f"A data directory must be provided when using a {self._CONFIG_MODEL} model for configuration. Data directory is {configuration_model.data_directory}"
+                f"A data directory must be provided when using a {self._CONFIG_MODEL} model for configuration. Data directory is {configuration.data_directory}"
             )
 
-        self.config = configuration_model
-        self._config_base_dir = configuration_model.data_directory
+        self.config = configuration
+        self._config_base_dir = configuration.data_directory
 
     def _initialize_data(self):
         """Initialize core data containers and indices."""
@@ -1803,22 +1805,29 @@ class AeroMAPSProcess:
         Refer to the documentation of AeroCM for more details: https://github.com/AeroMAPS/AeroCM
 
         """
-        climate_model_file_path = self._resolve_path_field(
-            self.config.models.climate, "climate_model_data_file"
-        )
-
-        if climate_model_file_path and climate_model_file_path.exists():
-            climate_model_data = read_yaml_file(str(climate_model_file_path))
-            self.models.update(
-                {
-                    "climate_model": ClimateModel(
-                        name="climate_model",
-                        climate_model=climate_model_data.get("climate_model", "FaIR"),
-                        species_settings=climate_model_data.get("species_settings", {}),
-                        model_settings=climate_model_data.get("model_settings", {}),
-                    )
-                }
+        climate_config = self.config.models.climate
+        if not climate_config.species_settings:
+            climate_model_file_path = self._resolve_path_field(
+                self.config.models.climate, "climate_model_data_file"
             )
+
+            if climate_model_file_path and climate_model_file_path.exists():
+                self.config.models.climate = climate_config.rebuild_from_file(
+                    climate_model_file_path
+                )
+                climate_config = self.config.models.climate
+
+        climate_model_data = climate_config.model_dump(exclude_none=True)
+        self.models.update(
+            {
+                "climate_model": ClimateModel(
+                    name="climate_model",
+                    climate_model=climate_model_data.get("climate_model", "FaIR"),
+                    species_settings=climate_model_data.get("species_settings", {}),
+                    model_settings=climate_model_data.get("model_settings", {}),
+                )
+            }
+        )
 
     def _initialize_lca_model(self):
         """Read the LCA config file and instantiate LCA model accordingly.

@@ -28,12 +28,15 @@ import pandas as pd
 import pytest
 import yaml
 
-from aeromaps import create_multi_regional_process
-from aeromaps.core.multi_regional_process import _concat_series
+from aeromaps.core.multi_regional_process import MultiRegionalProcess, _concat_series
 
 DEFAULT_CONFIG_FILE = Path(__file__).parents[2] / "resources" / "data" / "config.yaml"
 TUTORIAL = (
-    Path(__file__).parents[1].parent / "notebooks" / "tutorials" / "11_multi_regional_two_regions"
+    Path(__file__).parents[2]
+    / "aeromaps"
+    / "notebooks"
+    / "tutorials"
+    / "11_multi_regional_two_regions"
 )
 CONFIGS = {
     "separate_processes": "regionalisation_europe_separate_processes.yaml",
@@ -137,8 +140,8 @@ def tutorial_dir(tmp_path_factory):
 
 
 def _process(tutorial_dir, mode):
-    return create_multi_regional_process(
-        configuration_file=str(tutorial_dir / CONFIGS[mode]),
+    return MultiRegionalProcess(
+        configuration=str(tutorial_dir / CONFIGS[mode]),
         disable_execution_statistics=True,
     )
 
@@ -506,9 +509,7 @@ def _with_global_model(tutorial_dir, mode):
     }
     path = tutorial_dir / f"global_model_{mode}.yaml"
     path.write_text(yaml.dump(config))
-    return create_multi_regional_process(
-        configuration_file=str(path), disable_execution_statistics=True
-    )
+    return MultiRegionalProcess(configuration=str(path), disable_execution_statistics=True)
 
 
 def test_a_global_model_reads_every_region_and_writes_an_unnamespaced_output(tutorial_dir):

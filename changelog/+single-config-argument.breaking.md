@@ -1,0 +1,1 @@
+The process classes constructor arguments `configuration_file` and `configuration_model` have been removed. The constructors now take a single argument `configuration` be it a yaml file or a process configuration class.

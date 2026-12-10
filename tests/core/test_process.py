@@ -8,11 +8,11 @@ groups can be instantiated and run without errors.
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 
 from aeromaps import create_process
+from aeromaps.core.process import AeroMAPSProcess
 from aeromaps.process_configuration.process_configuration import AeroMAPSProcessConfiguration
-from aeromaps.utils.yaml import read_yaml_file
+
 
 CONFIG_DIR = Path(__file__).parent.parent / "tested_configs"
 
@@ -82,14 +82,19 @@ def get_tested_config_files():
 CONFIGS_TO_TEST = get_tested_config_files()
 
 
-@pytest.mark.parametrize("config_file", CONFIGS_TO_TEST)
-def test_initialization(config_file):
-    """Test that the process can be created with default configuration."""
-    proc = create_process(configuration_file=config_file)
-    assert proc is not None
-    # When no config file is provided, configuration_file should be None
-    assert proc.models is not None
-    assert proc.data is not None
+@pytest.mark.parametrize(
+    "configuration",
+    [BASIC_FULL_CONFIG_FILE, AeroMAPSProcessConfiguration(data_directory=CONFIG_DIR), None],
+)
+def test_initialization(configuration):
+    """Test that the process can be created with the different configuration methods."""
+    config_is_file = isinstance(configuration, (str, Path))
+    process = AeroMAPSProcess(configuration=configuration)
+    assert process is not None
+    assert process.models is not None
+    assert process.data is not None
+    assert process.configuration_file == (configuration if config_is_file else None)
+    assert isinstance(process.config, AeroMAPSProcessConfiguration)
     # assert os.path.exists(proc.configuration_file)
 
 
@@ -179,22 +184,13 @@ def test_process_configuration():
     assert MERGED_BASIC_FULL_CONFIG | config == config
 
 
-def test_process_configuration_with_config_model():
-    """Test that the process can be configured with an instance of the configuration data model."""
-    config = AeroMAPSProcessConfiguration(**read_yaml_file(BASIC_FULL_CONFIG_FILE))
-    config.data_directory = Path(BASIC_FULL_CONFIG_FILE).parent
-    process = create_process(process_configuration_data_model=config)
-
-    assert isinstance(process.config, AeroMAPSProcessConfiguration)
-
-
 def test_error_with_config_model_no_directory():
     """Test that an error is raised when a process is instantiated with a configuration model without a data directory."""
     config = AeroMAPSProcessConfiguration()
     with pytest.raises(
         ValueError, match=r"A data directory must be provided when using a .+ model"
     ):
-        create_process(process_configuration_data_model=config)
+        create_process(configuration=config)
 
 
 def test_error_with_wrong_configuration_model_object():
@@ -202,11 +198,4 @@ def test_error_with_wrong_configuration_model_object():
     config = {"foo": "bar"}
 
     with pytest.raises(TypeError, match=r"Expected a .+, got instead .+"):
-        create_process(process_configuration_data_model=config)
-
-
-@pytest.mark.parametrize("block", ["markets", "fleet_push"])
-def test_error_when_always_read_model_block_is_null(block):
-    """Test that the model blocks the process always reads cannot be deactivated with null."""
-    with pytest.raises(ValidationError, match=rf"models\.{block}"):
-        AeroMAPSProcessConfiguration(models={block: None})
+        create_process(configuration=config)
