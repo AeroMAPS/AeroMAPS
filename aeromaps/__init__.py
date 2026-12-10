@@ -6,7 +6,9 @@ This module provides factory functions to create AeroMAPS processes:
 - create_multi_regional_process: Explicit multi-regional process creation
 """
 
-from typing import Optional, Union
+from pathlib import Path
+from typing import Any
+
 
 from aeromaps.core.process import AeroMAPSProcess
 from aeromaps.core.multi_regional_process import MultiRegionalProcess
@@ -18,13 +20,13 @@ from aeromaps.process_configuration.process_configuration import AeroMAPSProcess
 
 
 def create_process(
-    configuration_file: Optional[str] = None,
-    custom_models: Optional[dict] = None,
+    configuration_file: Path | str | None = None,
+    custom_models: dict[str, Any] | None = None,
     optimisation: bool = False,
     multi_regional: bool = False,
-    disable_execution_statistics: Optional[bool] = None,
+    disable_execution_statistics: bool = False,
     configuration: AeroMAPSProcessConfiguration | MultiRegionalProcessConfiguration | None = None,
-) -> Union[AeroMAPSProcess, MultiRegionalProcess]:
+) -> AeroMAPSProcess | MultiRegionalProcess:
     """
     Create an AeroMAPS process, auto-detecting single vs multi-regional mode.
 
@@ -116,52 +118,9 @@ def create_process(
         )
 
 
-def create_multi_regional_process(
-    configuration_file: str,
-    custom_models: Optional[dict] = None,
-    disable_execution_statistics: Optional[bool] = None,
-) -> MultiRegionalProcess:
-    """
-    Create a multi-regional AeroMAPS process explicitly.
-
-    Use this function when you specifically want a MultiRegionalProcess
-    with access to its multi-regional API (regional_processes, etc.).
-
-    Parameters
-    ----------
-    configuration_file : str
-        Path to the configuration file with 'regionalisation' section.
-    custom_models : dict, optional
-        Dictionary of additional models to be used.
-    disable_execution_statistics : bool, optional
-        Whether to disable GEMSEO's execution statistics.
-
-    Returns
-    -------
-    MultiRegionalProcess
-        A configured multi-regional process instance.
-
-    Examples
-    --------
-    >>> process = create_multi_regional_process("config.yaml")
-    >>> process.compute(parallel=True, max_workers=4)
-    >>>
-    >>> # Access regional data
-    >>> for region_id in process.list_regions():
-    ...     regional_proc = process.regional_processes[region_id]
-    ...     print(f"{region_id}: {regional_proc.data['vector_outputs']['co2_emissions'].iloc[-1]}")
-    >>>
-    >>> # Get aggregated global results
-    >>> global_outputs = process.get_global_vector_outputs()
-    """
-    return MultiRegionalProcess(
-        configuration=configuration_file,
-        custom_models=custom_models,
-        disable_execution_statistics=disable_execution_statistics,
-    )
-
-
-def assemble_processes(processes) -> AeroMAPSProcessesAssembly:
+def assemble_processes(
+    processes: dict[str, AeroMAPSProcess] | list[AeroMAPSProcess],
+) -> AeroMAPSProcessesAssembly:
     """
     Create a MultiProcess manager for scenario comparison.
 
