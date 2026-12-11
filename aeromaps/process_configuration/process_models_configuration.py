@@ -3,6 +3,9 @@
 from enum import Enum
 from typing import Any
 
+from aeromaps.models.impacts.climate.model_configuration.model_configuration import (
+    ClimateModelConfiguration,
+)
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 from pathlib import Path
 
@@ -28,8 +31,10 @@ class StandardModels(StrEnum):
     MODELS_SUSTAINABILITY = "models_sustainability"
     MODELS_ENERGY_COST = "models_energy_cost"
     MODELS_OPERATION_COST_BOTTOM_UP = "models_operation_cost_bottom_up"
+    MODELS_OPERATION_COST_TOP_DOWN = "models_operation_cost_top_down"
     MODELS_PRODUCTION_COST = "models_production_cost"
     MODELS_ABATEMENTS_COST = "models_abatements_cost"
+    MODELS_EFFICIENCY_TOP_DOWN = "models_efficiency_top_down"
 
 
 class BaseModelConfiguration(BaseProcessConfiguration):
@@ -56,15 +61,6 @@ class BaseModelConfiguration(BaseProcessConfiguration):
         (eg: my_model : "path/to/model.py::MyModelClass") -> model inferred: `MyModelClass`
     - with the key of the model in the mapping as a CamelCase.
         (eg: another_model: "path/to/another.py") -> model inferred: `AnotherModel`
-    """
-
-
-class ClimateModelConfiguration(BaseProcessConfiguration):
-    """Climate model configuration."""
-
-    climate_model_data_file: Path | str | None = "./default_climate_models/climate_model_fair.yaml"
-    """The the climate model data file path of the process, either relative or absolute.
-    FaIR (default), available models: GWP*, IPCC or LWE — see default_climate_models/.
     """
 
 
@@ -207,4 +203,13 @@ class ProcessModelsConfiguration(BaseModelConfiguration):
     the corresponding life cycle assessment configuration.
     """
 
-    standards: list[str] = [model.value for model in StandardModels]
+    standards: list[str] = [
+        StandardModels.MODELS_TRAFFIC,
+        StandardModels.MODELS_EFFICIENCY_TOP_DOWN,
+        StandardModels.MODELS_ENERGY_WITHOUT_FUEL_EFFECT,
+        StandardModels.MODELS_OFFSET,
+        StandardModels.MODELS_EMISSIONS,
+        StandardModels.MODELS_SUSTAINABILITY,
+        StandardModels.MODELS_ENERGY_COST,
+        StandardModels.MODELS_OPERATION_COST_TOP_DOWN,
+    ]
