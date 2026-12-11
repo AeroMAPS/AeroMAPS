@@ -31,8 +31,10 @@ class StandardModels(StrEnum):
     MODELS_SUSTAINABILITY = "models_sustainability"
     MODELS_ENERGY_COST = "models_energy_cost"
     MODELS_OPERATION_COST_BOTTOM_UP = "models_operation_cost_bottom_up"
+    MODELS_OPERATION_COST_TOP_DOWN = "models_operation_cost_top_down"
     MODELS_PRODUCTION_COST = "models_production_cost"
     MODELS_ABATEMENTS_COST = "models_abatements_cost"
+    MODELS_EFFICIENCY_TOP_DOWN = "models_efficiency_top_down"
 
 
 class BaseModelConfiguration(BaseProcessConfiguration):
@@ -201,4 +203,13 @@ class ProcessModelsConfiguration(BaseModelConfiguration):
     the corresponding life cycle assessment configuration.
     """
 
-    standards: list[str] = [model.value for model in StandardModels]
+    standards: list[str] = [
+        StandardModels.MODELS_TRAFFIC,
+        StandardModels.MODELS_EFFICIENCY_TOP_DOWN,
+        StandardModels.MODELS_ENERGY_WITHOUT_FUEL_EFFECT,
+        StandardModels.MODELS_OFFSET,
+        StandardModels.MODELS_EMISSIONS,
+        StandardModels.MODELS_SUSTAINABILITY,
+        StandardModels.MODELS_ENERGY_COST,
+        StandardModels.MODELS_OPERATION_COST_TOP_DOWN,
+    ]
