@@ -1,7 +1,9 @@
 """Utility function to deep merge dictionaries."""
 
+from typing import Any
 
-def deep_merge(defaults: dict, overrides: dict) -> dict:
+
+def deep_merge(defaults: dict[Any, Any], overrides: dict[Any, Any]) -> dict[Any, Any]:
     (
         """Deep merge dictionaries
 

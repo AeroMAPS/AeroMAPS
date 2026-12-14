@@ -69,10 +69,11 @@ class ClimateModelConfiguration(BaseProcessConfiguration):
             data["climate_model"] = climate_model
         return data
 
-    # TODO: clean up
     @field_validator("species_settings", mode="before")
     @classmethod
-    def validate_species_settings(cls, value):
+    def validate_species_settings(
+        cls, value: dict[str, BaseSpeciesSettings]
+    ) -> dict[str, BaseSpeciesSettings]:
         validated = {}
 
         for species_name, settings in value.items():
