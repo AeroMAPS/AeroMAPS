@@ -11,12 +11,35 @@ class MarketsGlobalDemandConfiguration(BaseProcessConfiguration):
     """Markets global demand configuration."""
 
     model: Literal["cagr", "cagr_elasticity", "constant_elasticity", "logistic_income"] = "cagr"
+    """
+    `cagr`               — CAGR RPKMarket chain (no price feedback);
+    `cagr_elasticity`    — CAGR chain + RPKElasticity (airfare feedback);
+    `constant_elasticity`— RPKPriceIncomeElasticity (income/price model);
+    `logistic_income`    — RPKLogisticIncomePriceElasticity.
+    `constant_elasticity` and ``logistic_income`` are independent demand models
+    that carry their own cost feedback (reading ``doc_net_energy_per_rpk_mean``);
+    when selected the CAGR chain / RPKElasticity are not instantiated and the
+    `elasticity` block is ignored.
+    """
+
+
+class MarketGlobalLoadFactorConfiguration(BaseProcessConfiguration):
+    """Market global load factor configuration."""
+
+    model: Literal["quadratic", "simple_interpolation"] | None = "quadratic"
+    """Selects the per-market load factor model:
+
+    `quadratic`            — LoadFactorMarket (quadratic curve, default);
+    `simple_interpolation` — LoadFactorMarketSimpleInterpolation
+        (piece-wise linear via aeromaps_interpolation_function).
+    """
 
 
 class MarketsGlobalElasticityConfiguration(BaseProcessConfiguration):
     """Markets global elasticity configuration."""
 
     use_elasticity: bool
+    """Whether the cost-feedback elasticity layer is wired into the discipline graph."""
 
     price_elasticity: float
 
@@ -29,6 +52,13 @@ class GlobalMarketsConfiguration(BaseProcessConfiguration):
     demand: MarketsGlobalDemandConfiguration = MarketsGlobalDemandConfiguration()
 
     elasticity: MarketsGlobalElasticityConfiguration
+    """
+    Price elasticity of demand — global calibration (not per-market for now).
+    Used only by `demand.model: cagr_elasticity`. `use_elasticity: true` is a
+    legacy alias for that mode (kept for configs predating `demand.model`).
+    """
+
+    load_factor: MarketGlobalLoadFactorConfiguration = MarketGlobalLoadFactorConfiguration()
 
     @model_validator(mode="before")
     @classmethod
