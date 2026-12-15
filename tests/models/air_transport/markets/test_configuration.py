@@ -1,5 +1,7 @@
 """Test markets model configuration."""
 
+import pytest
+
 from aeromaps.models.air_transport.markets.model_configuration.model_configuration import (
     MarketsModelConfiguration,
 )
@@ -25,3 +27,12 @@ def test_load_default_configuration():
         config.shared_market_inputs.passenger.inputs.load_factor.covid_load_factor_2020
         == config.markets.passenger["short_range"].inputs.load_factor.covid_load_factor_2020
     )
+
+
+@pytest.mark.parametrize("elasticity", [True, False])
+def test_elasticity_demand_model_overwrite(elasticity: bool):
+    """Test that the demand model is `cagr_elasticity` if not is given and `use_elasticity`is True."""
+
+    config = MarketsModelConfiguration(**{"global": {"elasticity": {"use_elasticity": elasticity}}})
+
+    assert config.global_configuration.demand.model == "cagr_elasticity" if elasticity else "cagr"
