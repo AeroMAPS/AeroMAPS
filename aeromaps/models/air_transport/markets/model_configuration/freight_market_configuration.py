@@ -26,6 +26,8 @@ class FreightMarketEfficiencySimpleInputsConfiguration(BaseProcessConfiguration)
 class SharedFreightMarketsInputsConfiguration(BaseMarketInputsConfiguration):
     """The shared inputs for the different freight markets."""
 
+    efficiency_simple: FreightMarketEfficiencySimpleInputsConfiguration | None = None
+
 
 class SharedFreightMarketsConfiguration(BaseProcessConfiguration):
     """The shared freight markets configuration."""
