@@ -67,6 +67,9 @@ class MarketsModelConfiguration(BaseProcessConfiguration):
     def resolve_defaults(cls, data: dict[Any, Any]) -> dict[Any, Any]:
         """Resolve the `defaults` field from the configuration file."""
 
+        if not isinstance(data, dict):
+            return data
+
         default_file = DEFAULT_CONFIGURATION_PATH
 
         default_data = read_yaml_file(default_file)
@@ -77,7 +80,7 @@ class MarketsModelConfiguration(BaseProcessConfiguration):
 
         defaults = data.get("defaults", {})
 
-        reserved_keys = {"global", "markets", "defaults"}
+        reserved_keys = {"global", "markets", "defaults", "markets_data_file"}
 
         markets = {key: value for key, value in data.items() if key not in reserved_keys}
 
