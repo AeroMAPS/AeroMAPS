@@ -3,6 +3,9 @@
 from enum import Enum
 from typing import Any
 
+from aeromaps.models.impacts.climate.model_configuration.model_configuration import (
+    ClimateModelConfiguration,
+)
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 from pathlib import Path
 
@@ -56,15 +59,6 @@ class BaseModelConfiguration(BaseProcessConfiguration):
         (eg: my_model : "path/to/model.py::MyModelClass") -> model inferred: `MyModelClass`
     - with the key of the model in the mapping as a CamelCase.
         (eg: another_model: "path/to/another.py") -> model inferred: `AnotherModel`
-    """
-
-
-class ClimateModelConfiguration(BaseProcessConfiguration):
-    """Climate model configuration."""
-
-    climate_model_data_file: Path | str | None = "./default_climate_models/climate_model_fair.yaml"
-    """The the climate model data file path of the process, either relative or absolute.
-    FaIR (default), available models: GWP*, IPCC or LWE — see default_climate_models/.
     """
 
 

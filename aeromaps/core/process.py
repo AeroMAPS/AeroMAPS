@@ -1803,22 +1803,29 @@ class AeroMAPSProcess:
         Refer to the documentation of AeroCM for more details: https://github.com/AeroMAPS/AeroCM
 
         """
-        climate_model_file_path = self._resolve_path_field(
-            self.config.models.climate, "climate_model_data_file"
-        )
-
-        if climate_model_file_path and climate_model_file_path.exists():
-            climate_model_data = read_yaml_file(str(climate_model_file_path))
-            self.models.update(
-                {
-                    "climate_model": ClimateModel(
-                        name="climate_model",
-                        climate_model=climate_model_data.get("climate_model", "FaIR"),
-                        species_settings=climate_model_data.get("species_settings", {}),
-                        model_settings=climate_model_data.get("model_settings", {}),
-                    )
-                }
+        climate_config = self.config.models.climate
+        if not climate_config.species_settings:
+            climate_model_file_path = self._resolve_path_field(
+                self.config.models.climate, "climate_model_data_file"
             )
+
+            if climate_model_file_path and climate_model_file_path.exists():
+                self.config.models.climate = climate_config.rebuild_from_file(
+                    climate_model_file_path
+                )
+                climate_config = self.config.models.climate
+
+        climate_model_data = climate_config.model_dump(exclude_none=True)
+        self.models.update(
+            {
+                "climate_model": ClimateModel(
+                    name="climate_model",
+                    climate_model=climate_model_data.get("climate_model", "FaIR"),
+                    species_settings=climate_model_data.get("species_settings", {}),
+                    model_settings=climate_model_data.get("model_settings", {}),
+                )
+            }
+        )
 
     def _initialize_lca_model(self):
         """Read the LCA config file and instantiate LCA model accordingly.
