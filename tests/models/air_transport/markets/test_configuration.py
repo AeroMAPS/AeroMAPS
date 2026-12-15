@@ -17,3 +17,8 @@ def test_load_default_configuration():
 
     assert config.markets["freight"].inputs.initial.rtk_share_last_historical_year == 100.0
     assert config.markets["freight"].inputs.growth.cagr_reference_periods_values[0] == 3.0
+
+    assert (
+        config.shared_market_inputs.passenger.inputs.load_factor.covid_load_factor_2020
+        == config.markets["short_range"].inputs.load_factor.covid_load_factor_2020
+    )
