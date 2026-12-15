@@ -31,6 +31,14 @@ DEFAULT_CONFIGURATION_PATH = (
 )
 
 
+class MarketsConfiguration(BaseProcessConfiguration):
+    """Markets for the markets model."""
+
+    passenger: dict[str, PassengerMarketConfiguration]
+
+    freight: dict[str, FreightMarketConfiguration]
+
+
 class SharedMarketsConfiguration(BaseProcessConfiguration):
     """Shared inputs for the different markets."""
 
@@ -42,14 +50,17 @@ class SharedMarketsConfiguration(BaseProcessConfiguration):
 class MarketsModelConfiguration(BaseProcessConfiguration):
     """Markets model configuration."""
 
-    markets_data_file: Path | str | None = "./default_markets/markets.yaml"
+    markets_data_file: Path | str | None = Field(
+        default="./default_markets/markets.yaml",
+        deprecated="The file field is deprecated and will be removed in the future, use instead model configuration.",
+    )
     """The the markets model data file path of the process, either relative or absolute."""
 
     shared_market_inputs: SharedMarketsConfiguration = Field(alias="defaults")
 
     global_configuration: GlobalMarketsConfiguration = Field(alias="global")
 
-    markets: dict[str, MarketConfiguration]
+    markets: MarketsConfiguration
 
     @model_validator(mode="before")
     @classmethod
@@ -80,7 +91,7 @@ class MarketsModelConfiguration(BaseProcessConfiguration):
 
             market_defaults = defaults.get(traffic_type, {})
 
-            resolved_markets[market_id] = deep_merge(
+            resolved_markets.setdefault(traffic_type, {})[market_id] = deep_merge(
                 market_defaults,
                 market_data,
             )
