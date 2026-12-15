@@ -5884,8 +5884,8 @@ vector-length weight the result is NaN outside the vector years.</p>
     <span class="bp">self</span><span class="o">.</span><span class="n">global_namespace</span> <span class="o">=</span> <span class="n">global_namespace</span>
 
     <span class="c1"># Parse aggregation config</span>
-    <span class="bp">self</span><span class="o">.</span><span class="n">sum_variables</span> <span class="o">=</span> <span class="n">aggregation_config</span><span class="o">.</span><span class="n">sum</span>
-    <span class="bp">self</span><span class="o">.</span><span class="n">weighted_avg_configs</span> <span class="o">=</span> <span class="n">aggregation_config</span><span class="o">.</span><span class="n">weighted_average</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">sum_variables</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">aggregation_config</span><span class="o">.</span><span class="n">sum</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">weighted_avg_configs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">aggregation_config</span><span class="o">.</span><span class="n">weighted_average</span>
 
     <span class="c1"># The variables' types cannot be known when the grammars are built: regional</span>
     <span class="c1"># outputs may be vector series, climate series or floats, and some (e.g.</span>
