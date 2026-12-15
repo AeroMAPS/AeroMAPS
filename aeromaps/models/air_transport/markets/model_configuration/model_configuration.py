@@ -45,11 +45,11 @@ class MarketsModelConfiguration(BaseProcessConfiguration):
     markets_data_file: Path | str | None = "./default_markets/markets.yaml"
     """The the markets model data file path of the process, either relative or absolute."""
 
-    shared_market_inputs: SharedMarketsConfiguration | None = Field(alias="defaults", default=None)
+    shared_market_inputs: SharedMarketsConfiguration = Field(alias="defaults")
 
-    global_configuration: GlobalMarketsConfiguration | None = Field(alias="global", default=None)
+    global_configuration: GlobalMarketsConfiguration = Field(alias="global")
 
-    markets: dict[str, MarketConfiguration] | None = None
+    markets: dict[str, MarketConfiguration]
 
     @model_validator(mode="before")
     @classmethod

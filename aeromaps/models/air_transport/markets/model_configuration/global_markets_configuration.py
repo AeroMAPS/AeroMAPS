@@ -14,11 +14,11 @@ class MarketsGlobalDemandConfiguration(BaseProcessConfiguration):
 class MarketsGlobalElasticityConfiguration(BaseProcessConfiguration):
     """Markets global elasticity configuration."""
 
-    use_elasticity: bool = False
+    use_elasticity: bool
 
-    price_elasticity: float = -0.9
+    price_elasticity: float
 
-    initial_airfare_per_rpk: float = 0.09236379319842411
+    initial_airfare_per_rpk: float
 
 
 class GlobalMarketsConfiguration(BaseProcessConfiguration):
@@ -26,4 +26,4 @@ class GlobalMarketsConfiguration(BaseProcessConfiguration):
 
     demand: MarketsGlobalDemandConfiguration = MarketsGlobalDemandConfiguration()
 
-    elasticity: MarketsGlobalElasticityConfiguration = MarketsGlobalElasticityConfiguration()
+    elasticity: MarketsGlobalElasticityConfiguration
