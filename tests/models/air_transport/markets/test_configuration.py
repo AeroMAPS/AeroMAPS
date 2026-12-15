@@ -1,21 +1,14 @@
 """Test markets model configuration."""
 
-from pathlib import Path
-
 from aeromaps.models.air_transport.markets.model_configuration.model_configuration import (
     MarketsModelConfiguration,
 )
-from aeromaps.utils.yaml import read_yaml_file
 
 
-REF_CONFIG = Path(__file__).parent / "markets.yaml"
+def test_load_default_configuration():
+    """Test that the configuration properly load the default yaml file."""
 
-
-def test_load_configuration():
-    """Test that the configuration properly load the yaml file."""
-    data = read_yaml_file(REF_CONFIG)
-
-    config = MarketsModelConfiguration(**data)
+    config = MarketsModelConfiguration()
 
     assert config.global_configuration.demand.model == "cagr"
 

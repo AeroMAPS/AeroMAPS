@@ -19,11 +19,16 @@ from aeromaps.models.air_transport.markets.model_configuration.passenger_market_
 )
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 from aeromaps.utils.deep_merge import deep_merge
+from aeromaps.utils.yaml import read_yaml_file
 
 MarketConfiguration = Annotated[
     PassengerMarketConfiguration | FreightMarketConfiguration,
     Field(discriminator="traffic_type"),
 ]
+
+DEFAULT_CONFIGURATION_PATH = (
+    Path(__file__).parents[4] / "resources" / "data" / "default_markets" / "markets.yaml"
+)
 
 
 class SharedMarketsConfiguration(BaseProcessConfiguration):
@@ -51,10 +56,13 @@ class MarketsModelConfiguration(BaseProcessConfiguration):
     def resolve_defaults(cls, data: dict[Any, Any]) -> dict[Any, Any]:
         """Resolve the `defaults` field from the configuration file."""
 
-        if "markets_data_file" in data:
-            return data
+        default_file = DEFAULT_CONFIGURATION_PATH
+
+        default_data = read_yaml_file(default_file)
 
         data = data.copy()
+
+        data = deep_merge(default_data, data)
 
         defaults = data.get("defaults", {})
 
