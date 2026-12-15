@@ -38,7 +38,7 @@ class PassengerMarketMeasuresInputsConfiguration(BaseProcessConfiguration):
     """Passenger market measures inputs configuration."""
 
     measures_final_impact: float
-    measures_start_year: float
+    measures_start_year: int
     measures_duration: float
 
 
@@ -48,9 +48,9 @@ class PassengerMarketEfficiencySimpleInputsConfiguration(BaseProcessConfiguratio
     energy_per_ask_dropin_fuel_gain_reference_years: list[float]
     energy_per_ask_dropin_fuel_gain_reference_years_values: list[float]
     hydrogen_final_market_share: float
-    hydrogen_introduction_year: float
+    hydrogen_introduction_year: int
     electric_final_market_share: float
-    electric_introduction_year: float
+    electric_introduction_year: int
     relative_energy_per_ask_hydrogen_wrt_dropin_reference_years: list[float]
     relative_energy_per_ask_hydrogen_wrt_dropin_reference_years_values: list[float]
     relative_energy_per_ask_electric_wrt_dropin_reference_years: list[float]

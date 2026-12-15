@@ -8,7 +8,7 @@ from aeromaps.process_configuration.base_process_configuration import BaseProces
 class MarketInputsGrowthConfiguration(BaseProcessConfiguration):
     """Market inputs growth configuration."""
 
-    cagr_reference_periods: list[float]
+    cagr_reference_periods: list[int]
 
     cagr_reference_periods_values: list[float]
 
@@ -22,15 +22,15 @@ class BaseMarketInputsInitialConfiguration(BaseProcessConfiguration):
 class MarketInputsCovidConfiguration(BaseProcessConfiguration):
     """Market inputs covid configuration."""
 
-    covid_drop_start_year: float
-    covid_end_year: float
+    covid_drop_start_year: int
+    covid_end_year: int
     covid_end_year_reference_ratio: float
 
 
 class MarketInputsReferenceConfiguration(BaseProcessConfiguration):
     """MArket inputs reference configuration."""
 
-    reference_cagr_reference_periods: list[float]
+    reference_cagr_reference_periods: list[int]
 
     reference_cagr_reference_periods_values: list[float]
 
