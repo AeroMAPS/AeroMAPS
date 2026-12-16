@@ -45,6 +45,7 @@ from aeromaps.models.parameters import Parameters
 from aeromaps.models.yaml_interpolator import YAMLInterpolator
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 from aeromaps.process_configuration.process_configuration import AeroMAPSProcessConfiguration
+from aeromaps.utils.deep_merge import deep_merge
 from aeromaps.utils.functions import (
     _dict_to_df,
     _flatten_dict,
@@ -1337,15 +1338,6 @@ class AeroMAPSProcess:
                 flattened.pop("use_elasticity", None)
                 self.parameters.from_dict(self._convert_custom_data_types(flattened))
 
-        def _deep_merge(base: dict, override: dict) -> dict:
-            out = dict(base)
-            for k, v in override.items():
-                if isinstance(v, dict) and isinstance(out.get(k), dict):
-                    out[k] = _deep_merge(out[k], v)
-                else:
-                    out[k] = v
-            return out
-
         # The first level of the yaml conf file contains all the markets
         market_ids = list(self.markets_data.keys())
 
@@ -1357,7 +1349,7 @@ class AeroMAPSProcess:
                 raise ValueError("The market configuration file should contain inputs")
 
             tt_defaults = defaults.get(market_data.get("traffic_type"), {})
-            market_data["inputs"] = _deep_merge(
+            market_data["inputs"] = deep_merge(
                 tt_defaults.get("inputs", {}),
                 market_data.get("inputs", {}),
             )
