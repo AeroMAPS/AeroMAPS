@@ -45,7 +45,6 @@ from aeromaps.models.parameters import Parameters
 from aeromaps.models.yaml_interpolator import YAMLInterpolator
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 from aeromaps.process_configuration.process_configuration import AeroMAPSProcessConfiguration
-from aeromaps.utils.deep_merge import deep_merge
 from aeromaps.utils.functions import (
     _dict_to_df,
     _flatten_dict,
@@ -1297,19 +1296,7 @@ class AeroMAPSProcess:
             self.config.models.markets = self.config.models.markets.model_validate(
                 data, by_alias=True
             )
-            self.markets_data = data
         markets_configuration = self.config.models.markets
-
-        # Pop the optional ``defaults`` block (keyed by traffic_type) so it is not
-        # treated as a market.  Each market's ``inputs`` is deep-merged on top of
-        # the corresponding traffic_type defaults — market values win at every
-        # leaf, lists are replaced wholesale, and absent sub-groups stay absent
-        # (so optional disciplines remain opt-in via their factory checks).
-        defaults = self.markets_data.pop("defaults", {}) or {}
-
-        # Pop the optional ``global`` block: scalars shared across all markets,
-        # flattened into ``self.parameters`` without market prefix.
-        self.markets_data.pop("global", {}) or {}
 
         demand_model = markets_configuration.global_configuration.demand.model
         load_factor_model = markets_configuration.global_configuration.load_factor.model
@@ -1327,38 +1314,33 @@ class AeroMAPSProcess:
                 flattened.pop("use_elasticity", None)
                 self.parameters.from_dict(self._convert_custom_data_types(flattened))
 
-        # The first level of the yaml conf file contains all the markets
-        market_ids = list(self.markets_data.keys())
+        all_markets = (
+            markets_configuration.markets.passenger | markets_configuration.markets.freight
+        )
 
-        for market_id in market_ids:
-            market_data = self.markets_data[market_id]
-            if "name" not in market_data:
-                raise ValueError("The market configuration file should contain its name")
-            if "inputs" not in market_data:
-                raise ValueError("The market configuration file should contain inputs")
-
-            tt_defaults = defaults.get(market_data.get("traffic_type"), {})
-            market_data["inputs"] = deep_merge(
-                tt_defaults.get("inputs", {}),
-                market_data.get("inputs", {}),
-            )
+        self.markets_data = {}
+        for market_id in all_markets:
+            market_data = all_markets[market_id]
 
             market = Market(
                 id=market_id,
-                name=market_data["name"],
-                traffic_type=market_data.get("traffic_type"),
-                traffic_unit=market_data.get("traffic_unit"),
+                name=market_data.name,
+                traffic_type=market_data.traffic_type,
+                traffic_unit=market_data.traffic_unit,
             )
             self.markets.add(market)
 
             # Flatten each input group with <market_id> prefix and push values to parameters.
-            inputs = market_data["inputs"]
+            inputs = market_data.inputs.model_dump(
+                exclude_none=True,
+            )
             for key, value in inputs.items():
                 if isinstance(value, dict):
                     flattened_yaml = _flatten_dict(value, market.id)
                     inputs[key] = self._convert_custom_data_types(flattened_yaml)
                     self.parameters.from_dict(inputs[key])
 
+            market_data = market_data.model_dump(exclude=["inputs"])
             market_data["inputs"] = inputs
             self.markets_data[market_id] = market_data
 
