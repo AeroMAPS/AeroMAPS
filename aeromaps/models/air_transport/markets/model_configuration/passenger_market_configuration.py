@@ -19,7 +19,6 @@ class PassengerMarketInputsInitialCalibration(BaseMarketInputsInitialConfigurati
 class PassengerMarketLoadFactorInputsConfiguration(BaseProcessConfiguration):
     """Passenger market load factor inputs configuration."""
 
-    model: Literal["quadratic", "simple_interpolation"] = "quadratic"
     load_factor_end_year: float
     covid_load_factor_2020: float
 
@@ -45,7 +44,7 @@ class PassengerMarketMeasuresInputsConfiguration(BaseProcessConfiguration):
 class PassengerMarketEfficiencySimpleInputsConfiguration(BaseProcessConfiguration):
     """Passenger market efficiency simple inputs configuration."""
 
-    energy_per_ask_dropin_fuel_gain_reference_years: list[float]
+    energy_per_ask_dropin_fuel_gain_reference_years: list[int]
     energy_per_ask_dropin_fuel_gain_reference_years_values: list[float]
     hydrogen_final_market_share: float
     hydrogen_introduction_year: int

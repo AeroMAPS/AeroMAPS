@@ -19,8 +19,8 @@ class FreightMarketInputsInitialConfiguration(BaseMarketInputsInitialConfigurati
 class FreightMarketEfficiencySimpleInputsConfiguration(BaseProcessConfiguration):
     """Freight market efficiency simple inputs configuration."""
 
-    energy_per_rtk_dropin_fuel_gain_reference_years: list[float] | None
-    energy_per_rtk_dropin_fuel_gain_reference_years_values: list[float] | None
+    energy_per_rtk_dropin_fuel_gain_reference_years: list[float]
+    energy_per_rtk_dropin_fuel_gain_reference_years_values: list[float]
 
 
 class SharedFreightMarketsInputsConfiguration(BaseMarketInputsConfiguration):

@@ -22,7 +22,7 @@ class BaseMarketInputsInitialConfiguration(BaseProcessConfiguration):
 class MarketInputsCovidConfiguration(BaseProcessConfiguration):
     """Market inputs covid configuration."""
 
-    covid_drop_start_year: int
+    covid_drop_start_year: float
     covid_end_year: int
     covid_end_year_reference_ratio: float
 
