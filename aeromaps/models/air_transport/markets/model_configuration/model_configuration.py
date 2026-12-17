@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -30,6 +31,8 @@ DEFAULT_CONFIGURATION_PATH = (
     Path(__file__).parents[4] / "resources" / "data" / "default_markets" / "markets.yaml"
 )
 
+CONFIGURATION_KEYS = {"global", "defaults", "markets_data_file", "markets"}
+
 
 class MarketsConfiguration(BaseProcessConfiguration):
     """Markets for the markets model."""
@@ -56,36 +59,63 @@ class MarketsModelConfiguration(BaseProcessConfiguration):
     )
     """The the markets model data file path of the process, either relative or absolute."""
 
-    shared_market_inputs: SharedMarketsConfiguration = Field(alias="defaults")
+    shared_market_inputs: SharedMarketsConfiguration | None = Field(alias="defaults", default=None)
 
-    global_configuration: GlobalMarketsConfiguration = Field(alias="global")
+    global_configuration: GlobalMarketsConfiguration | None = Field(alias="global", default=None)
 
-    markets: MarketsConfiguration
+    markets: MarketsConfiguration | None = None
 
     @model_validator(mode="before")
     @classmethod
-    def resolve_defaults(cls, data: dict[Any, Any]) -> dict[Any, Any]:
-        """Resolve the `defaults` field from the configuration file."""
+    def distribute_shared_market_inputs(cls, data: dict[Any, Any]) -> dict[Any, Any]:
+        """Distribute the `defaults` field from the configuration file into the different markets."""
 
         if not isinstance(data, dict):
             return data
 
-        default_file = DEFAULT_CONFIGURATION_PATH
-
-        default_data = read_yaml_file(default_file)
-
         data = data.copy()
-
-        data = deep_merge(default_data, data)
+        data = cls._merge_default_configuration(data)
 
         defaults = data.get("defaults", {})
 
-        reserved_keys = {"global", "markets", "defaults", "markets_data_file"}
+        markets = cls._extract_markets(data)
 
-        markets = {key: value for key, value in data.items() if key not in reserved_keys}
+        data["markets"] = cls._resolve_market_defaults(markets, defaults)
 
-        if "markets" in data:
-            markets.update(data.pop("markets"))
+        return data
+
+    @classmethod
+    def _get_default_config_data(cls, file_path: str | Path) -> dict[Any, Any]:
+        """Get the default configuration from the data."""
+        return read_yaml_file(file_path)
+
+    @classmethod
+    def _extract_markets(cls, data: dict[Any, Any]) -> dict[Any, Any]:
+        """Extract the markets data."""
+
+        markets = {key: data.pop(key) for key in set(data) if key not in CONFIGURATION_KEYS}
+
+        markets.update(data.get("markets", {}))
+
+        return markets
+
+    @classmethod
+    def _merge_default_configuration(cls, data: dict[Any, Any]) -> dict[Any, Any]:
+        """Merge the model configuration onto the default model configuration."""
+        default_data = deepcopy(cls._get_default_config_data(DEFAULT_CONFIGURATION_PATH))
+        has_markets = bool(set(data) - CONFIGURATION_KEYS)
+        if has_markets:
+            default_data = {
+                key: value for key, value in default_data.items() if key in CONFIGURATION_KEYS
+            }
+
+        return deep_merge(default_data, data)
+
+    @classmethod
+    def _resolve_market_defaults(
+        cls, markets: dict[Any, Any], defaults: dict[Any, Any]
+    ) -> dict[Any, Any]:
+        """Distribute the shared data unto the different markets."""
 
         resolved_markets = {}
 
@@ -98,8 +128,5 @@ class MarketsModelConfiguration(BaseProcessConfiguration):
                 market_defaults,
                 market_data,
             )
-            data.pop(market_id)
 
-        data["markets"] = resolved_markets
-
-        return data
+        return resolved_markets

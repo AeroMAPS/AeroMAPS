@@ -1284,7 +1284,6 @@ class AeroMAPSProcess:
         ``models.markets.markets_data_file`` in the user config.
         """
         self.markets = MarketManager()
-        self.markets_data = {}
 
         if self.config.models.markets.markets_data_file:
             markets_file_path = self._resolve_path_field(
