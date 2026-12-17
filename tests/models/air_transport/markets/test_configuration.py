@@ -1,10 +1,15 @@
 """Test markets model configuration."""
 
+from pathlib import Path
+
 import pytest
 
 from aeromaps.models.air_transport.markets.model_configuration.model_configuration import (
     MarketsModelConfiguration,
 )
+from aeromaps.utils.yaml import read_yaml_file
+
+CUSTOM_MARKETS_DATA = Path(__file__).parent / "dummy_markets.yaml"
 
 
 def test_load_default_configuration():
@@ -36,3 +41,23 @@ def test_elasticity_demand_model_overwrite(elasticity: bool):
     config = MarketsModelConfiguration(**{"global": {"elasticity": {"use_elasticity": elasticity}}})
 
     assert config.global_configuration.demand.model == "cagr_elasticity" if elasticity else "cagr"
+
+
+def test_custom_markets_configuration():
+    """Test that the configuration properly loads custom data."""
+
+    custom_markets = read_yaml_file(CUSTOM_MARKETS_DATA)
+
+    config = MarketsModelConfiguration(**custom_markets)
+
+    assert {"regional", "intercontinental"}.issubset(config.markets.passenger)
+
+    dummy_freight_covid_end = custom_markets["defaults"]["freight"]["inputs"]["covid"][
+        "covid_end_year"
+    ]
+
+    assert (
+        dummy_freight_covid_end
+        == config.markets.freight["air_cargo"].inputs.covid.covid_end_year
+        == 3000
+    )
