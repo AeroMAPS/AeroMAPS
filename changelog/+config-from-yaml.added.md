@@ -1,0 +1,1 @@
+Configurations can be instantiated directly from a yaml file with the class method `from_yaml`.
