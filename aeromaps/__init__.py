@@ -8,6 +8,7 @@ This module provides factory functions to create AeroMAPS processes:
 
 from pathlib import Path
 from typing import Any
+from warnings import warn
 
 
 from aeromaps.core.process import AeroMAPSProcess
@@ -17,6 +18,7 @@ from aeromaps.process_configuration.multi_regional_process_configuration import 
     MultiRegionalProcessConfiguration,
 )
 from aeromaps.process_configuration.process_configuration import AeroMAPSProcessConfiguration
+from aeromaps.utils.yaml import read_yaml_file
 
 
 def create_process(
@@ -38,7 +40,7 @@ def create_process(
 
     Parameters
     ----------
-    configuration_file : str, optional
+    configuration_file : str, optional (Deprecated)
         Path to the configuration file (default is None).
     custom_models : dict, optional
         Dictionary of additional models to be used. These are merged with
@@ -55,11 +57,16 @@ def create_process(
         Whether to disable GEMSEO's execution statistics shared memory.
         If None (default), automatically enabled for multi-regional mode to
         avoid semaphore exhaustion with many disciplines.
+    configuration: optional
+        The an instance of a process configuration class.
 
     Returns
     -------
     AeroMAPSProcess or MultiRegionalProcess
         The appropriate process instance based on the configuration.
+    Raises
+    ------
+    ValueError if both arguments `configuration_file` and `configuration` are present.
 
     Examples
     --------
@@ -75,24 +82,16 @@ def create_process(
     # Check if multi-regional mode should be used
     use_multi_regional = multi_regional
 
+    if configuration and configuration_file:
+        raise ValueError("Both a configuration file and a configuration class where given.")
+
     configuration = configuration or configuration_file
 
-    if not use_multi_regional and configuration_file is not None:
-        # Auto-detect from configuration file
-        try:
-            from aeromaps.utils.yaml import read_yaml_file
-
-            config = read_yaml_file(configuration_file)
-            use_multi_regional = "regionalisation" in config
-        except Exception as exc:
-            import warnings
-
-            warnings.warn(
-                "Failed to auto-detect multi-regional mode from configuration file "
-                f"{configuration_file!r}: {exc}. Falling back to single-region mode. "
-                "Set multi_regional=True explicitly to force multi-regional mode.",
-                UserWarning,
-            )
+    if not use_multi_regional:
+        if isinstance(configuration, MultiRegionalProcessConfiguration):
+            use_multi_regional = True
+        elif isinstance(configuration, (str | Path)):
+            use_multi_regional = "regionalisation" in read_yaml_file(configuration_file)
 
     if use_multi_regional:
         if optimisation:
@@ -116,6 +115,63 @@ def create_process(
             optimisation=optimisation,
             disable_execution_statistics=disable_execution_statistics,
         )
+
+
+def create_multi_regional_process(
+    configuration_file: str,
+    custom_models: dict[Any, Any] | None = None,
+    disable_execution_statistics: bool | None = None,
+    configuration: MultiRegionalProcessConfiguration | None = None,
+) -> MultiRegionalProcess:
+    """
+    Create a multi-regional AeroMAPS process explicitly.
+
+    Use this function when you specifically want a MultiRegionalProcess
+    with access to its multi-regional API (regional_processes, etc.).
+
+    Parameters
+    ----------
+    configuration_file : str
+        Path to the configuration file with 'regionalisation' section.
+    custom_models : dict, optional
+        Dictionary of additional models to be used.
+    disable_execution_statistics : bool, optional
+        Whether to disable GEMSEO's execution statistics.
+    configuration: optional
+        The an instance of a process configuration class.
+
+    Returns
+    -------
+    MultiRegionalProcess
+        A configured multi-regional process instance.
+
+    Examples
+    --------
+    >>> process = create_multi_regional_process("config.yaml")
+    >>> process.compute(parallel=True, max_workers=4)
+    >>>
+    >>> # Access regional data
+    >>> for region_id in process.list_regions():
+    ...     regional_proc = process.regional_processes[region_id]
+    ...     print(f"{region_id}: {regional_proc.data['vector_outputs']['co2_emissions'].iloc[-1]}")
+    >>>
+    >>> # Get aggregated global results
+    >>> global_outputs = process.get_global_vector_outputs()
+    """
+    warn(
+        "The `create_multi_regional_process` class is deprecated and will be removed"
+        "use instead either `create_process` with the multi regional option, or "
+        ":class:`MutliRegionalProcess` directly.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return create_process(
+        configuration_file=configuration_file,
+        custom_models=custom_models,
+        disable_execution_statistics=disable_execution_statistics,
+        configuration=configuration,
+        multi_regional=True,
+    )
 
 
 def assemble_processes(

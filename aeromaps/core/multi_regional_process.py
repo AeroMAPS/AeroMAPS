@@ -172,7 +172,7 @@ class MultiRegionalProcess(AeroMAPSProcess):
         self,
         configuration: Path | str | MultiRegionalProcessConfiguration,
         custom_models: dict[str, Any] | None = None,
-        disable_execution_statistics: bool = False,
+        disable_execution_statistics: bool | None = None,
     ) -> None:
         """Initialize a MultiRegionalProcess instance.
 
@@ -207,7 +207,7 @@ class MultiRegionalProcess(AeroMAPSProcess):
         self._execution_mode = self._regionalisation_config.execution_mode
 
         # Handle execution statistics based on mode
-        if not disable_execution_statistics:
+        if disable_execution_statistics is None:
             # Auto-disable for unified_mda mode (many disciplines = semaphore issues)
             disable_execution_statistics = self._execution_mode == "unified_mda"
 
