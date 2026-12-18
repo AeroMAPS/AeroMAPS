@@ -1,0 +1,1 @@
+For both `create_process` and `create_multi_regional_process` `process_configuration_data_model` becomes `configuration`.
