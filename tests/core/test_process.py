@@ -7,6 +7,7 @@ groups can be instantiated and run without errors.
 
 from pathlib import Path
 
+from gemseo.mda.mda_chain import MDAChain_Settings
 import pytest
 from pydantic import ValidationError
 
@@ -210,3 +211,21 @@ def test_error_when_always_read_model_block_is_null(block):
     """Test that the model blocks the process always reads cannot be deactivated with null."""
     with pytest.raises(ValidationError, match=rf"models\.{block}"):
         AeroMAPSProcessConfiguration(models={block: None})
+
+
+def test_configuration_mda_chain_partial_overwrites():
+    """Test that a partial overwrite of a mda chain setting field doesn't defaults to GEMSEO's defaults."""
+    config = AeroMAPSProcessConfiguration(
+        **{"mda_chain_settings": {"max_mda_iter": 5}}
+    ).mda_chain_settings
+
+    gemseo_default = MDAChain_Settings()
+    aeromaps_default = AeroMAPSProcessConfiguration().mda_chain_settings
+
+    assert (
+        config.initialize_defaults
+        == aeromaps_default.initialize_defaults
+        != gemseo_default.initialize_defaults
+    )
+
+    assert config.max_mda_iter == 5 != aeromaps_default.max_mda_iter

@@ -1,6 +1,9 @@
 """AeroMAPS process configuration."""
 
 from pathlib import Path
+from typing import Any
+
+from pydantic import field_validator
 
 from aeromaps.process_configuration.base_process_configuration import BaseProcessConfiguration
 from aeromaps.process_configuration.data_configuration import ProcessDataConfiguration
@@ -49,3 +52,14 @@ class AeroMAPSProcessConfiguration(BaseProcessConfiguration):
         log_convergence=True,
     )
     """The settings for the process' MDA Chain."""
+
+    @field_validator("mda_chain_settings", mode="before")
+    @classmethod
+    def merge_default_mda_settings(cls, v: dict[Any, Any]) -> dict[Any, Any]:
+        """Merge the default mda settings with incoming overwrites."""
+        if v is None:
+            return v
+
+        default = cls.model_fields["mda_chain_settings"].default.model_dump()
+
+        return default | v
