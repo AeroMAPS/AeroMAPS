@@ -25,7 +25,6 @@ from typing import ClassVar, Dict, List, Optional, Literal, Type
 # Third-party imports
 import numpy as np
 import pandas as pd
-from gemseo.algos.sequence_transformer.acceleration import AccelerationMethod
 from gemseo.mda.mda_chain import MDAChain
 from tqdm.auto import tqdm
 
@@ -629,12 +628,7 @@ class MultiRegionalProcess(AeroMAPSProcess):
         self.mda_chain = None
         self.disciplines = self._build_top_level_disciplines()
         self._top_level_mda_chain = MDAChain(
-            disciplines=self.disciplines,
-            tolerance=1e-10,
-            max_mda_iter=200,
-            initialize_defaults=True,
-            inner_mda_name="MDAGaussSeidel",
-            log_convergence=False,
+            disciplines=self.disciplines, settings_model=self.config.mda_chain_settings
         )
         self._configure_top_level_mda_chain()
         logging.info(
@@ -685,16 +679,7 @@ class MultiRegionalProcess(AeroMAPSProcess):
         # inner_mda_settings carries the MDAGaussSeidel defaults (no damping, no
         # acceleration) explicitly, because it is the only route to those two knobs.
         self.mda_chain = MDAChain(
-            disciplines=all_disciplines,
-            tolerance=1e-10,
-            max_mda_iter=200,
-            initialize_defaults=True,
-            inner_mda_name="MDAGaussSeidel",
-            log_convergence=True,
-            inner_mda_settings={
-                "over_relaxation_factor": 1.0,
-                "acceleration_method": AccelerationMethod.NONE,
-            },
+            disciplines=all_disciplines, settings_model=self.config.mda_chain_settings
         )
         self._configure_unified_mda_chain()
 
