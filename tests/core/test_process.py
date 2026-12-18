@@ -70,7 +70,7 @@ MERGED_BASIC_FULL_CONFIG = {
 def get_tested_config_files():
     """Get paths for all configuration files in tested_configs, plus None."""
     config_paths = list(CONFIG_DIR.glob("*.yaml"))
-    # config_paths.append(None)
+    config_paths.append(None)
     return config_paths
 
 
