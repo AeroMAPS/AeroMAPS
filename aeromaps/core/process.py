@@ -555,7 +555,7 @@ class AeroMAPSProcess:
         # its inner MDAs, and see "Tuning an MDAChain" in aeromaps/core/gemseo.py.
         self.mda_chain = MDAChain(
             disciplines=self.disciplines,
-            settings_model=self.config.mda_chain_settings,
+            settings_model=self.config.mda_chain_settings.model_copy(deep=True),
         )
         self._configure_mda_chain()
 
