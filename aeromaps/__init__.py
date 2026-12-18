@@ -6,7 +6,10 @@ This module provides factory functions to create AeroMAPS processes:
 - create_multi_regional_process: Explicit multi-regional process creation
 """
 
-from typing import Optional, Union
+from pathlib import Path
+from typing import Any
+from warnings import warn
+
 
 from aeromaps.core.process import AeroMAPSProcess
 from aeromaps.core.multi_regional_process import MultiRegionalProcess
@@ -15,18 +18,17 @@ from aeromaps.process_configuration.multi_regional_process_configuration import 
     MultiRegionalProcessConfiguration,
 )
 from aeromaps.process_configuration.process_configuration import AeroMAPSProcessConfiguration
+from aeromaps.utils.yaml import read_yaml_file
 
 
 def create_process(
-    configuration_file: Optional[str] = None,
-    custom_models: Optional[dict] = None,
+    configuration_file: Path | str | None = None,
+    custom_models: dict[str, Any] | None = None,
     optimisation: bool = False,
     multi_regional: bool = False,
-    disable_execution_statistics: Optional[bool] = None,
-    process_configuration_data_model: AeroMAPSProcessConfiguration
-    | MultiRegionalProcessConfiguration
-    | None = None,
-) -> Union[AeroMAPSProcess, MultiRegionalProcess]:
+    disable_execution_statistics: bool = False,
+    configuration: AeroMAPSProcessConfiguration | MultiRegionalProcessConfiguration | None = None,
+) -> AeroMAPSProcess | MultiRegionalProcess:
     """
     Create an AeroMAPS process, auto-detecting single vs multi-regional mode.
 
@@ -38,7 +40,7 @@ def create_process(
 
     Parameters
     ----------
-    configuration_file : str, optional
+    configuration_file : str, optional (Deprecated)
         Path to the configuration file (default is None).
     custom_models : dict, optional
         Dictionary of additional models to be used. These are merged with
@@ -55,11 +57,16 @@ def create_process(
         Whether to disable GEMSEO's execution statistics shared memory.
         If None (default), automatically enabled for multi-regional mode to
         avoid semaphore exhaustion with many disciplines.
+    configuration: optional
+        The an instance of a process configuration class.
 
     Returns
     -------
     AeroMAPSProcess or MultiRegionalProcess
         The appropriate process instance based on the configuration.
+    Raises
+    ------
+    ValueError if both arguments `configuration_file` and `configuration` are present.
 
     Examples
     --------
@@ -75,22 +82,16 @@ def create_process(
     # Check if multi-regional mode should be used
     use_multi_regional = multi_regional
 
-    if not use_multi_regional and configuration_file is not None:
-        # Auto-detect from configuration file
-        try:
-            from aeromaps.utils.yaml import read_yaml_file
+    if configuration and configuration_file:
+        raise ValueError("Both a configuration file and a configuration class where given.")
 
-            config = read_yaml_file(configuration_file)
-            use_multi_regional = "regionalisation" in config
-        except Exception as exc:
-            import warnings
+    configuration = configuration or configuration_file
 
-            warnings.warn(
-                "Failed to auto-detect multi-regional mode from configuration file "
-                f"{configuration_file!r}: {exc}. Falling back to single-region mode. "
-                "Set multi_regional=True explicitly to force multi-regional mode.",
-                UserWarning,
-            )
+    if not use_multi_regional:
+        if isinstance(configuration, MultiRegionalProcessConfiguration):
+            use_multi_regional = True
+        elif isinstance(configuration, (str | Path)):
+            use_multi_regional = "regionalisation" in read_yaml_file(configuration_file)
 
     if use_multi_regional:
         if optimisation:
@@ -103,25 +104,24 @@ def create_process(
             )
 
         return MultiRegionalProcess(
-            configuration_file=configuration_file,
+            configuration=configuration,
             custom_models=custom_models,
             disable_execution_statistics=disable_execution_statistics,
-            configuration_model=process_configuration_data_model,
         )
     else:
         return AeroMAPSProcess(
-            configuration_file=configuration_file,
+            configuration=configuration,
             custom_models=custom_models,
             optimisation=optimisation,
             disable_execution_statistics=disable_execution_statistics,
-            configuration_model=process_configuration_data_model,
         )
 
 
 def create_multi_regional_process(
     configuration_file: str,
-    custom_models: Optional[dict] = None,
-    disable_execution_statistics: Optional[bool] = None,
+    custom_models: dict[Any, Any] | None = None,
+    disable_execution_statistics: bool | None = None,
+    configuration: MultiRegionalProcessConfiguration | None = None,
 ) -> MultiRegionalProcess:
     """
     Create a multi-regional AeroMAPS process explicitly.
@@ -137,6 +137,8 @@ def create_multi_regional_process(
         Dictionary of additional models to be used.
     disable_execution_statistics : bool, optional
         Whether to disable GEMSEO's execution statistics.
+    configuration: optional
+        The an instance of a process configuration class.
 
     Returns
     -------
@@ -156,14 +158,25 @@ def create_multi_regional_process(
     >>> # Get aggregated global results
     >>> global_outputs = process.get_global_vector_outputs()
     """
-    return MultiRegionalProcess(
+    warn(
+        "The `create_multi_regional_process` class is deprecated and will be removed"
+        "use instead either `create_process` with the multi regional option, or "
+        ":class:`MutliRegionalProcess` directly.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return create_process(
         configuration_file=configuration_file,
         custom_models=custom_models,
         disable_execution_statistics=disable_execution_statistics,
+        configuration=configuration,
+        multi_regional=True,
     )
 
 
-def assemble_processes(processes) -> AeroMAPSProcessesAssembly:
+def assemble_processes(
+    processes: dict[str, AeroMAPSProcess] | list[AeroMAPSProcess],
+) -> AeroMAPSProcessesAssembly:
     """
     Create a MultiProcess manager for scenario comparison.
 

@@ -59,3 +59,5 @@ aeromaps.egg-info/scm_file_list.json
 aeromaps.egg-info/scm_version.json
 aeromaps.egg-info/SOURCES.txt
 aeromaps.egg-info/top_level.txt
+
+pyrightconfig.json
