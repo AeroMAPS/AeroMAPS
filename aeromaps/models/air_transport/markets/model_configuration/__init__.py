@@ -1,0 +1,1 @@
+"""Markets model configuration."""

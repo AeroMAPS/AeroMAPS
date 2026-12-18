@@ -3,6 +3,9 @@
 from enum import Enum
 from typing import Any
 
+from aeromaps.models.air_transport.markets.model_configuration.model_configuration import (
+    MarketsModelConfiguration,
+)
 from aeromaps.models.impacts.climate.model_configuration.model_configuration import (
     ClimateModelConfiguration,
 )
@@ -60,13 +63,6 @@ class BaseModelConfiguration(BaseProcessConfiguration):
     - with the key of the model in the mapping as a CamelCase.
         (eg: another_model: "path/to/another.py") -> model inferred: `AnotherModel`
     """
-
-
-class MarketsModelConfiguration(BaseProcessConfiguration):
-    """Markets model configuration."""
-
-    markets_data_file: Path | str | None = "./default_markets/markets.yaml"
-    """The the markets model data file path of the process, either relative or absolute."""
 
 
 class FleetModelConfiguration(BaseProcessConfiguration):

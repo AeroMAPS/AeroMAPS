@@ -19,7 +19,7 @@ CONFIG_DIR = Path(__file__).parent.parent / "tested_configs"
 
 DEFAULT_CONFIG_FILE = Path(__file__).parents[2] / "resources" / "data" / "config.yaml"
 
-BASIC_FULL_CONFIG_FILE = CONFIG_DIR / "config_basic_full.yaml"
+BASIC_CONFIG_FILE = CONFIG_DIR / "config_basic.yaml"
 
 MERGED_BASIC_FULL_CONFIG = {
     "data": {
@@ -31,7 +31,7 @@ MERGED_BASIC_FULL_CONFIG = {
         "outputs": {"json_outputs_file": "./outputs.json", "excel_outputs_file": "./data.xlsx"},
     },
     "models": {
-        "climate": {"climate_model_data_file": "default"},
+        "climate": None,
         "markets": {"markets_data_file": "./default_markets/markets.yaml"},
         "fleet": {
             "aircraft_inventory_model_data_file": "./default_fleet/aircraft_inventory.yaml",
@@ -52,7 +52,7 @@ MERGED_BASIC_FULL_CONFIG = {
         },
         "operations": {"operations_model_data_file": "./default_operations/operations_data.yaml"},
         "offsets": {"offsets_model_data_file": "./default_offsets/offsets_data.yaml"},
-        "life_cycle_assessment": {"lca_model_data_file": "default", "split_by": "phase"},
+        "life_cycle_assessment": None,
         "standards": [
             "models_traffic",
             "models_efficiency_top_down",
@@ -175,15 +175,15 @@ def test_process_models_are_independent():
 def test_process_configuration():
     """Test that the process properly loads the configuration"""
 
-    process = create_process(configuration_file=BASIC_FULL_CONFIG_FILE)
+    process = create_process(configuration_file=BASIC_CONFIG_FILE)
     config = process.config.model_dump()
     assert MERGED_BASIC_FULL_CONFIG | config == config
 
 
 def test_process_configuration_with_config_model():
     """Test that the process can be configured with an instance of the configuration data model."""
-    config = AeroMAPSProcessConfiguration(**read_yaml_file(BASIC_FULL_CONFIG_FILE))
-    config.data_directory = Path(BASIC_FULL_CONFIG_FILE).parent
+    config = AeroMAPSProcessConfiguration(**read_yaml_file(BASIC_CONFIG_FILE))
+    config.data_directory = Path(BASIC_CONFIG_FILE).parent
     process = create_process(process_configuration_data_model=config)
 
     assert isinstance(process.config, AeroMAPSProcessConfiguration)

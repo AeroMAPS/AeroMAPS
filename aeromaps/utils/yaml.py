@@ -1,3 +1,6 @@
+from pathlib import Path
+from typing import Any
+
 import yaml
 from aeromaps.models.base import AeroMapsCustomDataType
 
@@ -48,7 +51,7 @@ yaml.add_representer(
 )
 
 
-def read_yaml_file(file_name="parameters.yaml"):
+def read_yaml_file(file_name: Path | str = "parameters.yaml") -> dict[Any, Any]:
     """
     Read a YAML file and return its contents as a dictionary.
 
