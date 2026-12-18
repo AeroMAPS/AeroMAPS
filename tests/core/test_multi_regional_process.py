@@ -28,9 +28,14 @@ import pandas as pd
 import pytest
 import yaml
 
+from aeromaps import create_process
 from aeromaps.core.multi_regional_process import MultiRegionalProcess, _concat_series
+from aeromaps.process_configuration.multi_regional_process_configuration import (
+    MultiRegionalProcessConfiguration,
+)
+from aeromaps.utils.yaml import read_yaml_file
 
-DEFAULT_CONFIG_FILE = Path(__file__).parents[2] / "resources" / "data" / "config.yaml"
+DEFAULT_CONFIG_FILE = Path(__file__).parents[2] / "aeromaps" / "resources" / "data" / "config.yaml"
 TUTORIAL = (
     Path(__file__).parents[2]
     / "aeromaps"
@@ -535,3 +540,20 @@ def test_multi_regional_process_configuration(tutorial_dir):
     process = _process(tutorial_dir, mode)
     config = process.config.model_dump()
     assert SEPARATED_PROCESS_FULL_CONFIG | config == config
+
+
+@pytest.mark.parametrize("configuration", ["file", "config_class"])
+def test_create_process_multi_regional_process_auto_discovery(configuration, tutorial_dir):
+    """Test that the `create_process` function auto discovers the multi regional process."""
+    config_file = tutorial_dir / CONFIGS["separate_processes"]
+    if configuration == "file":
+        process = create_process(configuration_file=str(config_file))
+
+    else:
+        process = create_process(
+            configuration=MultiRegionalProcessConfiguration(
+                data_directory=config_file.parent, **read_yaml_file(config_file)
+            )
+        )
+
+    assert isinstance(process, MultiRegionalProcess)
