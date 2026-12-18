@@ -1199,7 +1199,7 @@ class AeroMAPSProcess:
             self.configuration_file = None
             logging.warning("No configuration was given, using default configuration instead.")
 
-        elif isinstance(configuration, AeroMAPSProcessConfiguration):
+        elif isinstance(configuration, self._CONFIG_MODEL):
             self._load_configuration_from_model(configuration)
             self.configuration_file = None
         elif isinstance(configuration, (str, Path)):
