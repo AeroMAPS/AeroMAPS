@@ -88,11 +88,6 @@ class LoadFactorEfficiencyCost(AeroMAPSModel):
         """
         Execute the computation of load factor efficiency costs.
 
-        A load factor that does not change means no measure is applied, hence no cost,
-        rather than 0/0. The comparison tolerates float noise, since the load factor is
-        computed and a change of a few ulps would otherwise bill an arbitrary share of the
-        final cost.
-
         Parameters
         ----------
         load_factor_cost_non_energy_per_ask_final_value
@@ -107,6 +102,8 @@ class LoadFactorEfficiencyCost(AeroMAPSModel):
         """
         load_factor_init = load_factor[self.prospection_start_year - 1]
         load_factor_end_year_value = load_factor[self.end_year]
+        # No change means no measure, hence no cost rather than 0/0. The load factor is computed,
+        # so float noise must count as no change or it would bill an arbitrary share of the cost.
         if math.isclose(load_factor_end_year_value, load_factor_init, rel_tol=1e-9):
             load_factor_cost_non_energy_per_ask = load_factor * 0.0
         else:
