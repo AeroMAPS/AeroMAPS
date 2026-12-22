@@ -6668,7 +6668,13 @@ yaml files and outputs of other models.</p>
 <span class="normal">432</span>
 <span class="normal">433</span>
 <span class="normal">434</span>
-<span class="normal">435</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">input_data</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="normal">435</span>
+<span class="normal">436</span>
+<span class="normal">437</span>
+<span class="normal">438</span>
+<span class="normal">439</span>
+<span class="normal">440</span>
+<span class="normal">441</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">input_data</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Compute the energy consumption of each energy carrier based on the defined pathways and mandates and priority rules.</span>
 
@@ -6857,6 +6863,12 @@ yaml files and outputs of other models.</p>
 
                 <span class="c1"># Third case: default pathway completes to fill the remaining energy consumption</span>
                 <span class="n">pathway</span> <span class="o">=</span> <span class="n">type_default_pathway</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="c1"># Mandates summing to 100% leave round-off on some years and exactly 0 on</span>
+                <span class="c1"># others, changing at each MDA iteration: the shares of an origin left</span>
+                <span class="c1"># empty would switch between a value and NaN.</span>
+                <span class="n">remaining_energy_consumption</span> <span class="o">=</span> <span class="n">remaining_energy_consumption</span><span class="o">.</span><span class="n">mask</span><span class="p">(</span>
+                    <span class="n">remaining_energy_consumption</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span> <span class="o">&lt;=</span> <span class="mf">1e-9</span> <span class="o">*</span> <span class="n">energy_consumption</span><span class="p">,</span> <span class="mf">0.0</span>
+                <span class="p">)</span>
                 <span class="n">output_data</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pathway</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">_energy_consumption"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
                     <span class="n">remaining_energy_consumption</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
                 <span class="p">)</span>
