@@ -294,12 +294,13 @@ def test_a_clean_solve_records_no_intrusion():
     assert check_mda_convergence(chain) == []
 
 
-def test_a_coupling_undefined_after_real_values_passes_when_masked():
+def test_a_coupling_undefined_after_real_values_passes_when_masked(caplog):
     """The mask, not the NaN shape, judges a masked coupling.
 
     The phased-out ``x`` holds a NaN after a real value, which the shape heuristic reads
     as a NaN that spread. But it was already undefined there after the first sweep and
-    never changed, so no intrusion is recorded, and the solve is accepted.
+    never changed, so no intrusion is recorded, and the solve is accepted. It is still
+    logged, since a missing input year has the same shape.
     """
     chain = _chain(masked=True, source=_PhasedOutSource)
     chain.execute()
@@ -307,7 +308,10 @@ def test_a_coupling_undefined_after_real_values_passes_when_masked():
 
     assert "x" in nan_masks(mda)
     assert nan_intrusions(mda) == {}
-    assert check_mda_convergence(chain) == []
+    with caplog.at_level("WARNING", logger="aeromaps.core.gemseo"):
+        assert check_mda_convergence(chain) == []
+    assert "undefined after a real value" in caplog.text
+    assert "First few: x." in caplog.text
 
 
 def test_the_shape_heuristic_still_guards_an_unmasked_solve():

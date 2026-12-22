@@ -797,17 +797,14 @@ def _couplings_with_spread_nans(mda, count: int = 5) -> list[str]:
     Neither produces a NaN after a real value; a variable blowing up during the solve
     does, and that is the signature this looks for.
 
-    Only a fallback for couplings the solve did not mask. A masked coupling has already
-    been judged exactly by :func:`nan_intrusions`, and the shape test would wrongly flag
+    Only proof of a failure for couplings the solve did not mask. A masked coupling has
+    already been judged exactly by :func:`nan_intrusions`, and the shape test also matches
     one that is undefined *between* real values -- a pathway's share of an energy origin
     that is used and then phased out is 0/0 from then on, which is undefined, not a NaN
     that spread.
     """
-    masked = nan_masks(mda)
     spread = []
     for name in sorted(mda.coupling_structure.strong_couplings):
-        if name in masked:
-            continue
         value = mda.io.data.get(name)
         if value is None:
             continue
@@ -875,7 +872,22 @@ def check_mda_convergence(mda_chain, context: str = "", on_failure: str = "raise
             )
             continue
 
-        spread = _couplings_with_spread_nans(mda)
+        masked = nan_masks(mda)
+        with_nans = _couplings_with_spread_nans(mda)
+        undefined = [name for name in with_nans if name in masked]
+        if undefined and on_failure != "ignore":
+            # Accepted, but a missing input year looks the same as a phased-out origin.
+            LOGGER.warning(
+                "%s%s: %d coupling variable(s) are undefined after a real value, since the "
+                "first sweep. Expected for the shares of a phased-out energy origin, "
+                "otherwise check the inputs for missing years. First few: %s.",
+                context,
+                mda.name,
+                len(undefined),
+                ", ".join(undefined[:5]),
+            )
+
+        spread = [name for name in with_nans if name not in masked]
         if spread:
             failures.append(
                 f"{context}{mda.name} converged on NaN: {len(spread)} of "
