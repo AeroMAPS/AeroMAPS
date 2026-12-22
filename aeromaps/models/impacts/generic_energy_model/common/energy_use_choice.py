@@ -333,6 +333,12 @@ class EnergyUseChoice(AeroMAPSModel):
 
                     # Third case: default pathway completes to fill the remaining energy consumption
                     pathway = type_default_pathway[0]
+                    # Mandates summing to 100% leave round-off on some years and exactly 0 on
+                    # others, changing at each MDA iteration: the shares of an origin left
+                    # empty would switch between a value and NaN.
+                    remaining_energy_consumption = remaining_energy_consumption.mask(
+                        remaining_energy_consumption.abs() <= 1e-9 * energy_consumption, 0.0
+                    )
                     output_data[f"{pathway.name}_energy_consumption"] = (
                         remaining_energy_consumption.copy()
                     )

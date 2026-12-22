@@ -222,6 +222,11 @@ def nan_intrusions(mda) -> dict[str, int]:
     return dict(getattr(mda, "_aeromaps_nan_intrusions", {}) or {})
 
 
+def nan_masks(mda) -> dict[str, ndarray]:
+    """The masks frozen during ``mda``'s last solve, keyed by coupling name."""
+    return dict(getattr(mda, "_aeromaps_nan_masks", {}) or {})
+
+
 def _masks_from_local_data(mda) -> dict[str, ndarray]:
     """Which positions of each resolved coupling carry a value, after the first sweep.
 
@@ -331,6 +336,7 @@ def _install_mask_hooks(mda) -> None:
             original_execute()
         finally:
             mda._aeromaps_nan_intrusions = intrusions
+            mda._aeromaps_nan_masks = _ACTIVE_MASKS.get() or {}
             _ACTIVE_MASKS.reset(mask_token)
             _ACTIVE_INTRUSIONS.reset(intrusion_token)
 
@@ -790,6 +796,12 @@ def _couplings_with_spread_nans(mda, count: int = 5) -> list[str]:
     belonging to a pathway the scenario does not use is legitimately NaN throughout.
     Neither produces a NaN after a real value; a variable blowing up during the solve
     does, and that is the signature this looks for.
+
+    Only proof of a failure for couplings the solve did not mask. A masked coupling has
+    already been judged exactly by :func:`nan_intrusions`, and the shape test also matches
+    one that is undefined *between* real values -- a pathway's share of an energy origin
+    that is used and then phased out is 0/0 from then on, which is undefined, not a NaN
+    that spread.
     """
     spread = []
     for name in sorted(mda.coupling_structure.strong_couplings):
@@ -860,7 +872,22 @@ def check_mda_convergence(mda_chain, context: str = "", on_failure: str = "raise
             )
             continue
 
-        spread = _couplings_with_spread_nans(mda)
+        masked = nan_masks(mda)
+        with_nans = _couplings_with_spread_nans(mda)
+        undefined = [name for name in with_nans if name in masked]
+        if undefined and on_failure != "ignore":
+            # Accepted, but a missing input year looks the same as a phased-out origin.
+            LOGGER.warning(
+                "%s%s: %d coupling variable(s) are undefined after a real value, since the "
+                "first sweep. Expected for the shares of a phased-out energy origin, "
+                "otherwise check the inputs for missing years. First few: %s.",
+                context,
+                mda.name,
+                len(undefined),
+                ", ".join(undefined[:5]),
+            )
+
+        spread = [name for name in with_nans if name not in masked]
         if spread:
             failures.append(
                 f"{context}{mda.name} converged on NaN: {len(spread)} of "
