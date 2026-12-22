@@ -8,6 +8,8 @@ operations_costs
 Module to compute aircraft operations costs.
 """
 
+import math
+
 import pandas as pd
 from aeromaps.models.base import AeroMAPSModel
 
@@ -100,11 +102,16 @@ class LoadFactorEfficiencyCost(AeroMAPSModel):
         """
         load_factor_init = load_factor[self.prospection_start_year - 1]
         load_factor_end_year_value = load_factor[self.end_year]
-        load_factor_cost_non_energy_per_ask = (
-            load_factor_cost_non_energy_per_ask_final_value
-            * (load_factor - load_factor_init)
-            / (load_factor_end_year_value - load_factor_init)
-        )
+        # No change means no measure, hence no cost rather than 0/0. The load factor is computed,
+        # so float noise must count as no change or it would bill an arbitrary share of the cost.
+        if math.isclose(load_factor_end_year_value, load_factor_init, rel_tol=1e-9):
+            load_factor_cost_non_energy_per_ask = load_factor * 0.0
+        else:
+            load_factor_cost_non_energy_per_ask = (
+                load_factor_cost_non_energy_per_ask_final_value
+                * (load_factor - load_factor_init)
+                / (load_factor_end_year_value - load_factor_init)
+            )
         self.df.loc[:, "load_factor_cost_non_energy_per_ask"] = load_factor_cost_non_energy_per_ask
 
         return load_factor_cost_non_energy_per_ask
