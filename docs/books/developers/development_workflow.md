@@ -1,129 +1,94 @@
 # Development workflow
 
-## Developing in a new branch
+## Start a branch
 
-One you have your local clone of the project
+[Fork AeroMAPS](https://github.com/AeroMAPS/AeroMAPS/fork) on GitHub.
+Replace YOUR-USERNAME with your GitHub login. The clone sets up origin for
+pushing to your fork. Add upstream to fetch changes from AeroMAPS.
 
 ```bash
-git clone
+git clone https://github.com/YOUR-USERNAME/AeroMAPS.git
+cd AeroMAPS
+git remote add upstream https://github.com/AeroMAPS/AeroMAPS.git
 ```
-Synchronize your main branch with the `upstream/main branch`
+
+If you already have a clone, check the URLs with `git remote -v` and add
+any missing remote. From a clean working tree, create a branch from the latest
+upstream commit. Choose a descriptive branch name for your change.
 
 ```bash
-git checkout main
 git fetch upstream
-git pull
+git switch --no-track -c fix-example upstream/main
 ```
 
-Whether your developing a new feature or fixing a bug, it is always advised to create 
-a new branch. Never work on the main branch! The main branch is supposed to be a 
-functional branch, if you are commit work in progress changes, it can
-lead breaking something. 
+Follow the [project setup](project_setup.md#development-environment) from
+the repository root. Add tests for changed behavior and update the
+[documentation](../../index.md) alongside the code.
 
-create a new branch were you will work on your changes:
+## Add a changelog note
+
+AeroMAPS builds its changelog from short notes in `changelog/`, using
+[towncrier](https://towncrier.readthedocs.io/). Add one file for your change,
+named after the issue and the type of change, for example `225.misc.md`.
+Without an issue, use a short name that starts with `+`. Put notes about models
+in `changelog/models/` and notes about the web app in `changelog/app/`. The
+types are `feat`, `added`, `changed`, `fixed`, `removed`, `breaking` and
+`misc`, as listed in `towncrier.toml`.
+
+## Check your changes
+
+Run the tests and inspect the rendered documentation if you changed it:
 
 ```bash
-git checkout -b name_of_the_branch
+uv run pytest tests
+uv run mkdocs build
 ```
 
-and your set to work on your changes!
-
-When you are making changes on your code, use Git to do the version control. When you
-are done editing changes use `git add` to add the changed file and `git commit`. When 
-committing, is a good practice to use a good descriptive message for your commit
+Stage the files you intend to submit, then check the staged diff and run
+the project's hooks:
 
 ```bash
-git add modified_files
-git commit -m "a descriptive message about your changes"
+git add path/to/changed-file
+git diff --cached --check
+git diff --cached
+uv run pre-commit run
 ```
 
-Alternatively your can use the integrated git workflow of your IDE. Check your IDE's 
-documentation to learn how to use it.
+If a hook rewrites files, review the edits with `git diff`, stage the changes
+you want to include and run the checks again.
 
-Note that pre-commit might reformat your code when committing, if this happens you to do 
-`git add` and `git commit` again.
+## Open a pull request
 
-Once your changes are done push your changes to the upstream github with 
+Commit the staged changes and push the branch to your fork:
 
 ```bash
-git push -u origin name_of_the_branch
+git commit -m "Describe the change"
+git push -u origin fix-example
 ```
-if it is the first time your pushing, or 
+
+On GitHub, select your branch on your fork as the source and
+`AeroMAPS/AeroMAPS:main` as the base. Alternatively, with the GitHub CLI,
+replace YOUR-USERNAME and the example branch name below:
 
 ```bash
-git push
+gh pr create --repo AeroMAPS/AeroMAPS --base main --head YOUR-USERNAME:fix-example
 ```
 
-if your branch has already been published before. 
+Link the related issue, explain how to reproduce the problem and list the
+checks you ran. For a change to model outputs, include the inputs and the
+before and after results. Open a draft if you want feedback while work is
+in progress. Request a review when the change is ready.
 
-The process of pushing your branch can also be done 
-through your IDE's interface.
+## Update an existing pull request
 
-## Pull request
-
-Before opening a `Pull Request` (PR) and requesting for a review make sure that your 
-pull request covers the [PR checklist](#pull-request-checklist).
-
-### Pull request checklist
-
-Before open a PR make sure that:
-
-- All existing tests pass
-- Any added line to the code is tested
-- Any feature, or change is properly documented
-- Your branch is up to date with the main branch
-
-### Opening a pull request
-
-Once your modifications, tests and documentation is done, you can open a 
-`Pull Request` (PR) to merge your changes into the main branch. This can be done
-in different ways.
-
-1. When you push a commit, your git log will suggest an url to open a PR. By clicking
-on it, a new window on will pop in your browser to open a PR on github.
-
-2. By creating the PR directly on github.
-
-3. From the terminal you can open a PR with
+To bring in upstream changes, commit your work first, then merge the latest
+main into your existing branch:
 
 ```bash
-gh pre create --base main --head name_of_the_branch --title "The title of your PR" --body "Description of your PR"
+git switch fix-example
+git fetch upstream
+git merge upstream/main
 ```
 
-We recommend using the github interface.
-
-### Drafting a pull request
-
-Sometimes it is useful to have feedback on your modification while they are still a
-work in progress. You can set a PR as a draft so that other collaborators can have
-visibility on your changes while they are still in progress. Once you are done, you can
-set it as ready to merge and request a reviewer.
-
-### Pull request review
-
-Every PR goes through a review process. Once your PR is ready to merge, request for it 
-to be review by a collaborator. Your reviewer might suggest changes to the PR, fixes,
-etc.
-
-## Keeping your branch synchronized with main and rebasing
-
-When working in a collaborative project, there can be many parallel branches
-and developments which can merge into the main branch while you are working on your
-modifications. 
-
-It is recommended to regularly keep your branch synchronized with the main branch to
-avoid diverging or handling conflicts at the moment of merging into the main branch.
-
-To keep your branch synchronized, checkout the main branch,
- pull the latest modifications, checkout your branch and then rebase.
-
-```bash
-git checkout -b your_branch_name
-git rebase main 
-```
-
-When rebasing you might encounter conflicts due to modifications done on a file that
-you are also modifying. You will have to solve this conflicts manually before
-continuing. 
-
-
+Resolve any conflicts and finish the merge. Repeat the
+[checks](#check-your-changes), then run `git push` to update the same pull request.
