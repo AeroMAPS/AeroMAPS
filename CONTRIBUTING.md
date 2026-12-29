@@ -15,4 +15,5 @@ the source so maintainers can review it.
 3. Follow the [coding guidelines](docs/books/developers/coding_guidelines.md)
    and add a test that covers the change. For a bug fix, check that the test
    reproduces the failure before applying the fix.
-4. [Run the checks and open a pull request](docs/books/developers/development_workflow.md#check-your-changes).
+4. [Add a changelog note](docs/books/developers/development_workflow.md#add-a-changelog-note).
+5. [Run the checks and open a pull request](docs/books/developers/development_workflow.md#check-your-changes).
