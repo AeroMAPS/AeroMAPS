@@ -25,6 +25,16 @@ Follow the [project setup](project_setup.md#development-environment) from
 the repository root. Add tests for changed behavior and update the
 [documentation](../../index.md) alongside the code.
 
+## Add a changelog note
+
+AeroMAPS builds its changelog from short notes in `changelog/`, using
+[towncrier](https://towncrier.readthedocs.io/). Add one file for your change,
+named after the issue and the type of change, for example `225.misc.md`.
+Without an issue, use a short name that starts with `+`. Put notes about models
+in `changelog/models/` and notes about the web app in `changelog/app/`. The
+types are `feat`, `added`, `changed`, `fixed`, `removed`, `breaking` and
+`misc`, as listed in `towncrier.toml`.
+
 ## Check your changes
 
 Run the tests and inspect the rendered documentation if you changed it:
